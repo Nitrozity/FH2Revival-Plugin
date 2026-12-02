@@ -20,6 +20,8 @@ FH2Revival v1.0.48 currently supports:
 - Free Roam
 - Clubs
 - Speed trap leaderboards
+- Photos, Gifts, Liveries, Vinyl sharing
+- Rivals - Partially working but further testing is needed
 - Players on unmodded consoles can join a lobby hosted by someone running the plugin
 
 ## Requirements
@@ -43,7 +45,7 @@ FH2Revival v1.0.48 currently supports:
 ## Known Limitations
 
 - Players on unmodded consoles see a "Server not available" message about XP after each Online Road Trip event. XP and levelling still work locally.
-- Rivals is not currently supported but support is planned for a future release.
+- Clubs doesn't work when using the xbGuard stealth server. We'll look into resolving this in a future update.
 
 ## Credits
 

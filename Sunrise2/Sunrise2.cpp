@@ -8301,7 +8301,7 @@ static VOID FH2_V095_PollWorker()
             __try { FH2_MeetSample(now); } __except (EXCEPTION_EXECUTE_HANDLER) { }   // v1.0.55
             g_FH2PollPhase = 7;
             __try { FH2_AiWatch(now); } __except (EXCEPTION_EXECUTE_HANDLER) { }   // v1.0.60
-            __try { FH2_V52_Watch(now); } __except (EXCEPTION_EXECUTE_HANDLER) { }   // v1.0.52 result report
+            // (v1.0.50 build 8: FH2_V52_Watch moved below, out of this Log-only block)
             __try { FH2_V97_Watch(now); } __except (EXCEPTION_EXECUTE_HANDLER) { }   // v1.0.97
             __try { FH2_V50_StuckDump(now); } __except (EXCEPTION_EXECUTE_HANDLER) { }   // v1.0.50 build 2
             g_FH2PollPhase = 8;
@@ -8312,6 +8312,12 @@ static VOID FH2_V095_PollWorker()
                 LONG n = InterlockedIncrement(&faults);
                 if (n <= 10) FH2_Log("v0.9.5 POLL: caught fault in PollOnce (#%d)", n);
             }
+        }
+        // v1.0.50 build 8: the race result report (drivatars on the website) must NOT depend on Log = true.  The public ini has Log = false, so in
+        // build 7 this watcher never ran and no result was ever sent.  It runs whenever the game is the running title, unless ReportResults = false.
+        if (!g_FH2NoReport && title == ForzaHorizon2)
+        {
+            __try { FH2_V52_Watch(now); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         }
         g_FH2PollPhase = 9;
         Sleep(20);

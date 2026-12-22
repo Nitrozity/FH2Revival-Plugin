@@ -4,6 +4,8 @@ FH2Revival is a community project that restores Online Road Trip functionality t
 
 The project consists of an Xbox 360 DashLaunch plugin and a custom replacement for the retired Turn 10 title-server services used by the game.
 
+**Website:** [FH2Revival.com](https://fh2revival.com) - live games, driver stats, photos and downloads.
+
 ![FH2Revival Online Road Trip](fh2revival-lobby.png)
 
 ## Current Status

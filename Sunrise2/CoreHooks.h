@@ -35,6 +35,13 @@ VOID FH2_GuestNetResync();   // v1.0.33
 extern BOOL g_FH2GuestLog, g_FH2GuestArmed;   // v1.0.33
 extern BOOL g_FH2GridDiag;   // v1.0.36
 extern BOOL g_FH2WaitDiag;   // v1.0.41
+extern BOOL g_FH2LobbyView;   // v1.0.51
+extern BOOL g_FH2SoloForce;   // v1.0.53
+extern BOOL g_FH2SoloPulse;   // v1.0.54
+extern BOOL g_FH2SoloStart;   // v1.0.55
+extern BOOL g_FH2AiKeep;   // v1.0.60
+extern BOOL g_FH2Drivatars;   // v1.0.78: ini Drivatars = true
+extern DWORD g_FH2DrivCount;   // v1.0.78: ini DrivatarCount (1..7)
 extern BOOL g_FH2LockDiag;   // v1.0.43
 VOID FH2_WaitDiagPoll(DWORD now);   // v1.0.41
 VOID FH2_WaitDiagReset();   // v1.0.41

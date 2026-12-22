@@ -188,16 +188,23 @@ static BOOL FH2_LogWriteLine(const CHAR* line, BOOL toP2P)
         Sleep(1);
     }
 
-    // v0.9.18: split each log into parts (FH2Revival.log, FH2Revival_2.log ...; FH2P2P.log, FH2P2P_2.log ...).  Counts this run's bytes only.
+    // v1.0.78: ONE log file, FH2Revival.log, for every line (the old FH2P2P.log and numbered parts are deleted once) instead of numbered parts.  The first write of a run adds a
+    // "new session" line (the file keeps the last runs); when the file is already over 1.5 MB at that moment it is started afresh.  Older numbered parts
+    // (FH2P2P_2.log ...) left by earlier versions are deleted once.  A run writes at most ~3 MB; after that lines are dropped (one note).
     static DWORD partBytes[2] = { 0, 0 };
-    static DWORD partNo[2] = { 1, 1 };
-    const int ti = toP2P ? 1 : 0;
+    static BOOL started[2] = { FALSE, FALSE };
+    static BOOL capNoted[2] = { FALSE, FALSE };
+    const int ti = 0;   // v1.0.78: everything goes to FH2Revival.log
     const DWORD lineLen = (DWORD)strlen(line);
-    DWORD useNo = partNo[ti], useBytes = partBytes[ti];
-    if (useBytes + lineLen > FH2_LOG_PART_BYTES && useBytes > 0) { ++useNo; useBytes = 0; }
-    CHAR path[96];
-    if (useNo <= 1) sprintf_s(path, sizeof(path), "%s", toP2P ? PATH_FH2_P2PLOG : PATH_FH2_LOG);
-    else sprintf_s(path, sizeof(path), toP2P ? (MOUNT_POINT "\\FH2P2P_%u.log") : (MOUNT_POINT "\\FH2Revival_%u.log"), useNo);
+    if (partBytes[ti] + lineLen > 3000000)
+    {
+        BOOL doNote = !capNoted[ti];
+        capNoted[ti] = TRUE;
+        if (!doNote) { if (haveLock) InterlockedExchange(&g_FH2LogLock, 0); return TRUE; }
+        line = "[log] size limit of this run reached (3 MB), further lines are not written\r\n";
+    }
+    const DWORD wlen = (DWORD)strlen(line);
+    const CHAR* path = PATH_FH2_LOG;
 
     HANDLE hFile = CreateFile(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hFile == INVALID_HANDLE_VALUE)
@@ -205,12 +212,38 @@ static BOOL FH2_LogWriteLine(const CHAR* line, BOOL toP2P)
         if (haveLock) InterlockedExchange(&g_FH2LogLock, 0);
         return FALSE;
     }
-    SetFilePointer(hFile, 0, NULL, FILE_END);
+    DWORD endPos = SetFilePointer(hFile, 0, NULL, FILE_END);
+    if (!started[ti])
+    {
+        started[ti] = TRUE;
+        if (endPos != 0xFFFFFFFF && endPos > 1500000)
+        {   // too big: start the file afresh
+            CloseHandle(hFile);
+            hFile = CreateFile(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+            if (hFile == INVALID_HANDLE_VALUE) { started[ti] = FALSE; if (haveLock) InterlockedExchange(&g_FH2LogLock, 0); return FALSE; }
+            endPos = 0;
+        }
+        else if (endPos != 0 && endPos != 0xFFFFFFFF)
+        {
+            const CHAR* sep = "\r\n==================== new session ====================\r\n";
+            DWORD w0 = 0;
+            WriteFile(hFile, sep, (DWORD)strlen(sep), &w0, NULL);
+        }
+        // remove the files of older versions: FH2P2P.log, FH2P2P_2.log ... and FH2Revival_2.log ...
+        DeleteFile(PATH_FH2_P2PLOG);
+        for (int n = 2; n <= 80; ++n)
+        {
+            CHAR old[96];
+            sprintf_s(old, sizeof(old), MOUNT_POINT "\\FH2P2P_%d.log", n);
+            DeleteFile(old);
+            sprintf_s(old, sizeof(old), MOUNT_POINT "\\FH2Revival_%d.log", n);
+            DeleteFile(old);
+        }
+    }
     DWORD written = 0;
-    WriteFile(hFile, line, lineLen, &written, NULL);
+    WriteFile(hFile, line, wlen, &written, NULL);
     CloseHandle(hFile);
-    partNo[ti] = useNo;
-    partBytes[ti] = useBytes + lineLen;
+    partBytes[ti] += wlen;
     if (haveLock) InterlockedExchange(&g_FH2LogLock, 0);
     return TRUE;
 }

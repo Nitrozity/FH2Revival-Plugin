@@ -9,6 +9,18 @@
 DWORD g_FH2SynthIp = 0xC0A88901;
 volatile DWORD g_FH2HttpTick = 0;   // v1.0.46: tick of the FIRST connect to the title server (used to time the player card push)
 BOOL g_FH2NoCard = FALSE;           // v1.0.46: FH2Synth.txt word "nocard" = do not push the player card (level/badge/title) to the server
+BOOL g_FH2AiMsgFix = FALSE;    // v1.0.114 EXPERIMENT (ini AiMsgFix = true): see Sunrise2.cpp (marks the jumpy AI cars as "receiving" during the 8 s block)
+BOOL g_FH2AiBufFix = FALSE;    // v1.0.113 EXPERIMENT (ini AiBufFix = true): bigger playback buffer for the remote AI cars, 8 s normal / 8 s +120 ms / 8 s +300 ms (see Sunrise2.cpp)
+BOOL g_FH2AiSnapFix = FALSE;   // v1.0.112 EXPERIMENT (ini AiSnapFix = true): see Sunrise2.cpp (pose-write suppression, alternates on/off every 8 s)
+BOOL g_FH2AiKindFix = FALSE;   // v1.0.110 EXPERIMENT (ini AiKindFix = true): every AI car gets driver kind 1 instead of 3 (3 = the AI cars whose position jumps; applies to ALL AI cars)
+BOOL g_FH2NoHelperFix = FALSE;  // v1.0.50 build 5: ini HelperFix = false (word "nohelperfix"): do not build the far register-save helper when the game has no title update
+BOOL g_FH2NoBotCollision = FALSE;  // v1.0.102: ini BotCollision = false (word "nobotcollision"): TEST for the laggy / off-track AI drivers: the game's own teleport-state test is used again (bots do not collide)
+BOOL g_FH2ForceEnter = FALSE;     // v1.0.100: ini ForceEnter = true (word "forceenter"): EXPERIMENT, a joiner stuck in lobby state 6 with game state 0x18 calls the game's own "enter game flow" (0x829D6CB8) itself
+BOOL g_FH2JoinWait = FALSE;       // v1.0.98: ini JoinWait = true (word "joinwait"): EXPERIMENT, a joiner is not sent back to the lobby at once when the game state is still 0x18 in lobby state 6
+BOOL g_FH2ClubFix = FALSE;         // v1.0.95: ini ClubFix = true (word "clubfix"): answer an empty XStringVerify reply (xbGuard) with "all strings OK", as proto does
+BOOL g_FH2CardShow = FALSE;        // v1.0.92: ini CardShow = true (word "cardshow"): fire the game's own SHOW_GAMEINFOBOX event in a Playground lobby whose card stayed hidden
+BOOL g_FH2CardRearm = FALSE;        // v1.0.90: ini CardRearm = true (word "cardrearm"): set the lobby screen's "card needs filling" flag again when a Playground card stayed blank
+BOOL g_FH2CardFix = FALSE;           // v1.0.89: ini CardFix = true (word "cardfix"): repeat the lobby screen "show" step when the Playground card panel was not built (v1.0.83 repeated the on-show call, did not work)
 BOOL g_FH2NoFestPic = FALSE;         // v1.0.47: FH2Synth.txt word "nofestpic" = leave the black Festival tile picture alone
 CHAR g_FH2FestPic[40] = "NiceMassena";   // v1.0.47: picture used for the Festival tile (word "festpic=Name" overrides; must exist in the game's DestinationImages folders)
 DWORD g_FH2RealIp = 0;   // v0.8.20: if nonzero, connect() to g_FH2SynthIp is redirected to this real address
@@ -253,7 +265,7 @@ static VOID FH2_CloseStackNote(const VOID* buf, DWORD len, const VOID* to)
 // v1.0.34: sender call chain.  The stuck console of a 3-player co-op start sends only the 48-byte message and never its own 522 / 424 / 81 / 40
 // (both v1.0.33 logs and the 8:44 log show it).  For these message sizes, once per size per 1.5 s, keep the code addresses found on the sending
 // thread's stack (return addresses only: the word before must be a bl / bctrl / blrl) and let the P2P flush log them.  Read-only.
-static BOOL g_FH2SendStk = FALSE;   // v1.0.35: FH2Synth.txt word 'sendstk' = capture the sender call chain (off by default: a host console crashed right after v1.0.34 first used it)
+static BOOL g_FH2SendStk = FALSE;   // v1.0.35: FH2Synth.txt word 'sendstk' = capture the sender call chain (off by default: v1.0.34 was first used when blub's host crashed)
 #define FH2_SS_MAX     12
 #define FH2_SS_FRAMES  26
 struct FH2_SS { DWORD tick, total, ip, n; DWORD addr[FH2_SS_FRAMES]; };
@@ -471,6 +483,13 @@ BOOL g_FH2NoWatch = FALSE;  // v1.0.29: FH2Synth.txt word 'nowatch' = no stuck-l
 BOOL g_FH2LateLog = FALSE;  // v1.0.28: FH2Synth.txt word 'latelog' (or 'latelog180' = seconds) = no log/heartbeat file is opened until that long after every title start
 DWORD g_FH2LateMs = 120000; // v1.0.28
 BOOL g_FH2LockDiag = FALSE;    // v1.0.43: FH2Synth.txt word 'lockdiag' = critical-section (lock) wait profiler (patches the game's RtlEnterCriticalSection import thunk; opt-in)
+BOOL g_FH2AiKeep = FALSE;   // v1.0.60: ini AiKeep = true (word "aikeep") = if the lobby's max-AI setting is reset to 0 while the host waits, write the last non-zero value back (experiment)
+BOOL g_FH2Drivatars = FALSE;   // v1.0.78: ini Drivatars = true (word "drivon"; also sets "aikeep" and "solostart")
+DWORD g_FH2DrivCount = 5;      // v1.0.78: ini DrivatarCount (word "drivcount=N"), clamped to 1..7
+BOOL g_FH2SoloStart = FALSE;   // v1.0.55: ini SoloStart = true (word "solostart") = a host alone in a waiting lobby starts the countdown without a 2nd player (patches the start gate)
+BOOL g_FH2SoloPulse = FALSE;   // v1.0.54: ini SoloPulse = true (word "solopulse") = experimental: brief "2nd player joined" pulse for a host alone in a lobby
+BOOL g_FH2SoloForce = FALSE;   // v1.0.53: ini SoloForce = true (word "soloforce") = experimental: host with 1 member is counted as 2 so the lobby may start
+BOOL g_FH2LobbyView = FALSE;   // v1.0.51: ini LobbyView = true (word "lobbyview") = log the lobby phase / members once a second when it changes
 BOOL g_FH2WaitDiag = FALSE;    // v1.0.41: FH2Synth.txt word 'waitdiag' = wait-site profiler (patches 4 kernel wait/sleep import thunks of the game; opt-in)
 BOOL g_FH2GridDiag = FALSE;    // v1.0.36: FH2Synth.txt word 'griddiag' = log the console flags / game-arbiter / starting-grid state (read-only poll, no code hooks)
 BOOL g_FH2GuestLog = FALSE;    // v1.0.33: FH2Synth.txt word 'guest' (or 'guest90' = seconds) = NO logging, NO log-only hooks, until that long after every title start; then everything starts at once
@@ -4539,7 +4558,66 @@ static VOID FH2_TraceState(const char* tag, DWORD self, DWORD off, volatile DWOR
         FH2_TraceState(#TAG, self, OFF, &g_FH2Tr##TAG##S, &g_FH2Tr##TAG##O); \
         ((FH2_Upd_t)(FN))(self); \
     }
-FH2_TRACE_CLASS(HF, 0x829EEF58, 0x1C)
+// v1.0.50: HostFindingPublicHopper (HF) with a wait probe.  In every test the solo host walked HF states 1..11 within 4 s and then sat in state 11
+// for minutes (no error, no new state).  State 11's code (0x829EEA78) only goes on when two checks on the party manager (global 0x8344DB78) are true:
+//   0x829F5418(mgr) = every party member has an entry in the table at 0x8344DA70-ish (lookup 0x829DCB20),
+//   0x829F5518(mgr) = every party member object has its byte +0x7C set;
+// otherwise it calls 0x829EDF30 which only gives up after (now - this+0x40) > this+0xAC * 1000 ms.  This probe logs those two answers and the timer
+// fields every 2 s while HF is in state 10 or 11 (max 40 lines), so we can see WHICH check keeps the host waiting.  Read-only: the two checks are
+// pure predicates that the game itself calls on every update.
+static volatile LONG g_FH2HwLines = 0;
+static volatile DWORD g_FH2HwLast = 0;
+static VOID FH2_HostWaitProbe(DWORD self)
+{
+    if (self < 0x10000000 || !MmIsAddressValid((PVOID)self) || !MmIsAddressValid((PVOID)(self + 0xB0)))
+        return;
+    volatile DWORD* o = (volatile DWORD*)self;
+    DWORD st = o[0x1C / 4];
+    if (st != 10 && st != 11)
+        return;
+    DWORD now = GetTickCount();
+    if (g_FH2HwLines >= 40 || (g_FH2HwLast && (now - g_FH2HwLast) < 2000))
+        return;
+    g_FH2HwLast = now;
+    ++g_FH2HwLines;
+    DWORD mgr = *(volatile DWORD*)0x8344DB78;
+    if (mgr < 0x10000000 || !MmIsAddressValid((PVOID)mgr) || !MmIsAddressValid((PVOID)(mgr + 0x84)))
+    {
+        FH2_Log("v1.0.50 HOSTWAIT: state=%u mgr=0x%08X not readable", st, mgr);
+        return;
+    }
+    DWORD gameNow = ((DWORD (*)(void))0x82401B58)();
+    DWORD r1 = ((DWORD (*)(DWORD))0x829F5418)(mgr) & 0xFF;   // all party members registered
+    DWORD r2 = ((DWORD (*)(DWORD))0x829F5518)(mgr) & 0xFF;   // all party members flagged ready
+    DWORD b = *(volatile DWORD*)(mgr + 0x7C), e = *(volatile DWORD*)(mgr + 0x80);
+    DWORD n = (e >= b) ? ((e - b) / 4) : 0xFFFFFFFF;
+    FH2_Log("v1.0.50 HOSTWAIT: state=%u pred1(registered)=%u pred2(ready)=%u members=%u | this+0x40=%u this+0x4C=%u this+0xAC=%u s | gameNow=%u elapsed=%d ms tick=%u",
+        st, r1, r2, n, o[0x40 / 4], o[0x4C / 4], o[0xAC / 4], gameNow, (int)(gameNow - o[0x40 / 4]), now);
+    if (n != 0xFFFFFFFF && n <= 8 && MmIsAddressValid((PVOID)b) && MmIsAddressValid((PVOID)(b + n * 4)))
+    {
+        for (DWORD i = 0; i < n; ++i)
+        {
+            DWORD p = *(volatile DWORD*)(b + i * 4);
+            if (p < 0x10000000 || !MmIsAddressValid((PVOID)p) || !MmIsAddressValid((PVOID)(p + 0x90)))
+            {
+                FH2_Log("v1.0.50 HOSTWAIT:   member %u slot=0x%08X not readable", i, p);
+                continue;
+            }
+            volatile DWORD* m = (volatile DWORD*)p;
+            FH2_Log("v1.0.50 HOSTWAIT:   member %u obj=0x%08X byte+7C=%u words+20..3C: %08X %08X %08X %08X %08X %08X %08X %08X  first4: %08X %08X %08X %08X",
+                i, p, (DWORD)(*(volatile BYTE*)(p + 0x7C)), m[0x20 / 4], m[0x24 / 4], m[0x28 / 4], m[0x2C / 4], m[0x30 / 4], m[0x34 / 4], m[0x38 / 4], m[0x3C / 4],
+                m[0], m[1], m[2], m[3]);
+        }
+    }
+}
+static volatile DWORD g_FH2TrHFS = 0xFFFFFFFF;
+static volatile DWORD g_FH2TrHFO = 0;
+static VOID FH2_WrapHF(DWORD self)
+{
+    FH2_TraceState("HF", self, 0x1C, &g_FH2TrHFS, &g_FH2TrHFO);
+    FH2_HostWaitProbe(self);
+    ((FH2_Upd_t)(0x829EEF58))(self);
+}
 FH2_TRACE_CLASS(HS, 0x82A00D90, 0x10)
 FH2_TRACE_CLASS(HC, 0x82A04C00, 0x1C)
 FH2_TRACE_CLASS(HO, 0x82A00490, 0x10)
@@ -4982,197 +5060,152 @@ static BOOL g_FH2TraceEnabled = TRUE;
 // v0.9.0: the revival server address is compiled in (lightly obfuscated), so no FH2Synth.txt is needed.
 // FH2Synth.txt, if present, is an optional override/debug file: "real=a.b.c.d" replaces the server (real=0.0.0.0 disables the
 // redirect, for a server on the same LAN), "log" enables FH2Revival.log, "crashlog" also installs crash diagnostics.
-// The revival server address is not in the public source: Sunrise2/ServerAddress.h ships with no server (0).
-// Put your own address in it locally (see readmes/BUILDING.md), or set ServerIp in FH2Revival.ini.
-#include "ServerAddress.h"
+#define FH2_BAKED_REAL_IP_XOR 0x5A3C1E77UL
+#define FH2_BAKED_REAL_IP_ENC 0xF4B4FADDUL
+
+// ===== v1.0.49: vote trace (opt-in: FH2Revival.ini  VoteInfo = true) ===============================================================
+// Purpose: a record of what THIS console saw when a lobby class vote was decided, so a wrong class can be explained afterwards.
+// The game decides the winner in FindWinnerOption (retail 0x82A08410): it asks the vote counter (0x82A068D0) for the weighted total of
+// each of the three options (a player with the double-vote perk counts 2; players flagged as not present are skipped) and takes the
+// strictly highest one; a tie is settled at random.  Here the entry of FindWinnerOption is replaced by a jump to FH2_VoteWinnerHook.  The
+// hook asks the same read-only counter, calls the real function through a trampoline, and writes two lines to FH2Vote.log (a file of its own:
+// Log = true is NOT needed and nothing else is logged).  The real winner is returned unchanged, so the game behaves exactly as before.
+static BOOL g_FH2VoteInfo = FALSE;
+BOOL g_FH2NoReport = FALSE;   // v1.0.52
+typedef DWORD (*FH2_VoteWinner_t)(DWORD self);
+typedef VOID  (*FH2_VoteCounter_t)(DWORD self, BYTE* o1, BYTE* o2, BYTE* o3, BYTE* oTotal);
+#define FH2_VOTE_FINDWINNER 0x82A08410
+#define FH2_VOTE_COUNTER    0x82A068D0
+
+// Placeholder body (13 words); FH2_InstallVoteInfo fills it at run time with the relocated first instructions of FindWinnerOption + a jump back.
+__declspec(naked) DWORD FH2_VoteTramp(DWORD self)
+{
+    __asm
+    {
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        mr      r0, r0
+        blr
+    }
+}
+
+static VOID FH2_VoteWrite(const CHAR* msg)
+{
+    DWORD savedLastError = GetLastError();
+    int savedWsaError = NetDll_WSAGetLastError();
+    CHAR line[560] = { 0 };
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    sprintf_s(line, sizeof(line), "[%04u-%02u-%02u %02u:%02u:%02u] %s\r\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, msg);
+    HANDLE h = CreateFile(MOUNT_POINT "\\FH2Vote.log", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        SetFilePointer(h, 0, NULL, FILE_END);
+        DWORD wr = 0;
+        WriteFile(h, line, (DWORD)strlen(line), &wr, NULL);
+        CloseHandle(h);
+    }
+    SetLastError(savedLastError);
+    NetDll_WSASetLastError(savedWsaError);
+}
+
+static DWORD FH2_VoteWinnerHook(DWORD self)
+{
+    BYTE c1 = 0, c2 = 0, c3 = 0, tot = 0;
+    BOOL ok = FALSE;
+    if (self >= 0x10000000 && MmIsAddressValid((PVOID)self) && MmIsAddressValid((PVOID)(self + 0x80)))
+    {
+        ((FH2_VoteCounter_t)FH2_VOTE_COUNTER)(self, &c1, &c2, &c3, &tot);   // same four outputs, same order as FindWinnerOption uses
+        ok = TRUE;
+    }
+    DWORD winner = ((FH2_VoteWinner_t)FH2_VoteTramp)(self);
+    if (ok)
+    {
+        const volatile BYTE* o = (const volatile BYTE*)self;
+        BYTE opt1 = o[0x1C], opt2 = o[0x1D], opt3 = o[0x1E];
+        BYTE mx = c1; if (c2 > mx) mx = c2; if (c3 > mx) mx = c3;
+        int ties = (c1 == mx ? 1 : 0) + (c2 == mx ? 1 : 0) + (c3 == mx ? 1 : 0);
+        int pos = (opt1 == (BYTE)winner) ? 1 : ((opt2 == (BYTE)winner) ? 2 : ((opt3 == (BYTE)winner) ? 3 : 0));
+        int expect = (ties == 1) ? ((c1 == mx) ? 1 : ((c2 == mx) ? 2 : 3)) : 0;   // 0 = tie (the game picks at random)
+        CHAR msg[520];
+        sprintf_s(msg, sizeof(msg),
+            "VOTE obj=0x%08X mode=%u options(pos1,2,3)=%u,%u,%u  weighted votes pos1,2,3=%u,%u,%u  eligible weight=%u  WINNER option=%u (pos %d)  %s  tick=%u",
+            self, *(volatile DWORD*)(self + 4), opt1, opt2, opt3, c1, c2, c3, tot, (BYTE)winner, pos,
+            (ties > 1) ? "TIE (random pick)" : ((expect == pos) ? "winner = highest count" : "!!! winner is NOT the highest count"), GetTickCount());
+        FH2_VoteWrite(msg);
+        const volatile DWORD* w = (const volatile DWORD*)self;
+        sprintf_s(msg, sizeof(msg), "VOTE raw obj: %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X %08X",
+            w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+        FH2_VoteWrite(msg);
+    }
+    else
+        FH2_VoteWrite("VOTE: FindWinnerOption called with an unreadable object");
+    return winner;
+}
+
+static VOID FH2_VoteFlushCode(DWORD* fn, DWORD bytes)
+{
+    for (DWORD o = 0; o < bytes; o += 4) __dcbst(0, (void*)((DWORD)fn + o));
+    __sync();
+    typedef VOID (NTAPI *pSweep)(PVOID, DWORD);
+    pSweep sweep = (pSweep)ResolveFunction("xboxkrnl.exe", 171);   // KeSweepIcacheRange, same as the other code hooks
+    if (sweep) sweep((PVOID)fn, bytes);
+    __sync();
+    __isync();
+}
+
+static VOID FH2_InstallVoteInfo()
+{
+    if (!g_FH2VoteInfo) return;
+    DWORD* fn = (DWORD*)FH2_VOTE_FINDWINNER;
+    if (!MmIsAddressValid(fn) || !MmIsAddressValid(fn + 4) || fn[0] != 0x7D8802A6 || (fn[1] >> 26) != 18 || (fn[1] & 3) != 1 ||
+        fn[2] != 0xFBC1FFE8 || fn[3] != 0xFBE1FFF0)
+    {
+        CHAR m[160];
+        sprintf_s(m, sizeof(m), "VoteInfo: NOT installed, FindWinnerOption has unexpected code %08X %08X %08X %08X",
+            MmIsAddressValid(fn) ? fn[0] : 0, MmIsAddressValid(fn) ? fn[1] : 0, MmIsAddressValid(fn) ? fn[2] : 0, MmIsAddressValid(fn) ? fn[3] : 0);
+        FH2_VoteWrite(m);
+        return;
+    }
+    LONG off = (LONG)(fn[1] & 0x03FFFFFC);
+    if (off & 0x02000000) off -= 0x04000000;
+    DWORD helper = (DWORD)fn + 4 + (DWORD)off;           // the "save registers" helper the original prologue calls with bl
+    DWORD* t = (DWORD*)FH2_VoteTramp;
+    t[0] = fn[0];                                        // mflr r12
+    PatchInJump(&t[1], helper, TRUE);                    // call the helper (lis/addi/mtctr/bctrl; r11 is free here)
+    t[5] = fn[2];                                        // std r30,-0x18(r1)
+    t[6] = fn[3];                                        // std r31,-0x10(r1)
+    PatchInJump(&t[7], (DWORD)fn + 16, FALSE);           // continue in the original function after the 4 relocated instructions
+    FH2_VoteFlushCode(t, 44);
+    PatchInJump(fn, (DWORD)&FH2_VoteWinnerHook, FALSE);
+    FH2_VoteFlushCode(fn, 16);
+    CHAR m[160];
+    sprintf_s(m, sizeof(m), "VoteInfo: installed at 0x%08X (helper 0x%08X, trampoline 0x%08X)", (DWORD)fn, helper, (DWORD)t);
+    FH2_VoteWrite(m);
+}
 
 // ===== v1.0.48: FH2Revival.ini (replaces FH2Synth.txt) =============================================================================
 // The plugin keeps its internal "word" switches (strstr on one buffer).  FH2Revival.ini is turned into that same word buffer, so every
 // existing switch keeps working exactly as before.  If FH2Revival.ini is missing the plugin falls back to an old FH2Synth.txt (read exactly as
 // before, first 127 bytes, no new defaults); if neither exists it writes a default FH2Revival.ini and runs on the defaults.
-static const BYTE g_FH2DefaultIni[2870] =
-{
-    0x3B, 0x20, 0x46, 0x48, 0x32, 0x52, 0x65, 0x76, 0x69, 0x76, 0x61, 0x6C, 0x2E, 0x69, 0x6E, 0x69,
-    0x20, 0x2D, 0x20, 0x73, 0x65, 0x74, 0x74, 0x69, 0x6E, 0x67, 0x73, 0x20, 0x66, 0x6F, 0x72, 0x20,
-    0x74, 0x68, 0x65, 0x20, 0x46, 0x48, 0x32, 0x20, 0x52, 0x65, 0x76, 0x69, 0x76, 0x61, 0x6C, 0x20,
-    0x70, 0x6C, 0x75, 0x67, 0x69, 0x6E, 0x20, 0x28, 0x72, 0x65, 0x70, 0x6C, 0x61, 0x63, 0x65, 0x73,
-    0x20, 0x46, 0x48, 0x32, 0x53, 0x79, 0x6E, 0x74, 0x68, 0x2E, 0x74, 0x78, 0x74, 0x29, 0x2E, 0x0D,
-    0x0A, 0x3B, 0x20, 0x4B, 0x65, 0x65, 0x70, 0x20, 0x74, 0x68, 0x69, 0x73, 0x20, 0x66, 0x69, 0x6C,
-    0x65, 0x20, 0x6E, 0x65, 0x78, 0x74, 0x20, 0x74, 0x6F, 0x20, 0x74, 0x68, 0x65, 0x20, 0x70, 0x6C,
-    0x75, 0x67, 0x69, 0x6E, 0x20, 0x28, 0x74, 0x68, 0x65, 0x20, 0x73, 0x61, 0x6D, 0x65, 0x20, 0x66,
-    0x6F, 0x6C, 0x64, 0x65, 0x72, 0x20, 0x46, 0x48, 0x32, 0x53, 0x79, 0x6E, 0x74, 0x68, 0x2E, 0x74,
-    0x78, 0x74, 0x20, 0x75, 0x73, 0x65, 0x64, 0x20, 0x74, 0x6F, 0x20, 0x6C, 0x69, 0x76, 0x65, 0x20,
-    0x69, 0x6E, 0x29, 0x2E, 0x0D, 0x0A, 0x3B, 0x20, 0x45, 0x76, 0x65, 0x72, 0x79, 0x20, 0x6B, 0x65,
-    0x79, 0x20, 0x69, 0x73, 0x20, 0x6F, 0x70, 0x74, 0x69, 0x6F, 0x6E, 0x61, 0x6C, 0x3A, 0x20, 0x61,
-    0x20, 0x6D, 0x69, 0x73, 0x73, 0x69, 0x6E, 0x67, 0x20, 0x6B, 0x65, 0x79, 0x20, 0x75, 0x73, 0x65,
-    0x73, 0x20, 0x74, 0x68, 0x65, 0x20, 0x64, 0x65, 0x66, 0x61, 0x75, 0x6C, 0x74, 0x20, 0x73, 0x68,
-    0x6F, 0x77, 0x6E, 0x20, 0x68, 0x65, 0x72, 0x65, 0x2C, 0x20, 0x73, 0x6F, 0x20, 0x79, 0x6F, 0x75,
-    0x20, 0x6F, 0x6E, 0x6C, 0x79, 0x20, 0x6E, 0x65, 0x65, 0x64, 0x20, 0x74, 0x68, 0x65, 0x20, 0x6C,
-    0x69, 0x6E, 0x65, 0x73, 0x20, 0x79, 0x6F, 0x75, 0x20, 0x77, 0x61, 0x6E, 0x74, 0x20, 0x74, 0x6F,
-    0x20, 0x63, 0x68, 0x61, 0x6E, 0x67, 0x65, 0x2E, 0x0D, 0x0A, 0x3B, 0x20, 0x56, 0x61, 0x6C, 0x75,
-    0x65, 0x73, 0x3A, 0x20, 0x74, 0x72, 0x75, 0x65, 0x20, 0x2F, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65,
-    0x20, 0x28, 0x61, 0x6C, 0x73, 0x6F, 0x20, 0x6F, 0x6E, 0x2F, 0x6F, 0x66, 0x66, 0x2C, 0x20, 0x79,
-    0x65, 0x73, 0x2F, 0x6E, 0x6F, 0x2C, 0x20, 0x31, 0x2F, 0x30, 0x29, 0x2E, 0x20, 0x20, 0x4C, 0x69,
-    0x6E, 0x65, 0x73, 0x20, 0x73, 0x74, 0x61, 0x72, 0x74, 0x69, 0x6E, 0x67, 0x20, 0x77, 0x69, 0x74,
-    0x68, 0x20, 0x3B, 0x20, 0x61, 0x72, 0x65, 0x20, 0x63, 0x6F, 0x6D, 0x6D, 0x65, 0x6E, 0x74, 0x73,
-    0x2E, 0x0D, 0x0A, 0x3B, 0x20, 0x49, 0x66, 0x20, 0x74, 0x68, 0x69, 0x73, 0x20, 0x66, 0x69, 0x6C,
-    0x65, 0x20, 0x69, 0x73, 0x20, 0x6D, 0x69, 0x73, 0x73, 0x69, 0x6E, 0x67, 0x20, 0x74, 0x68, 0x65,
-    0x20, 0x70, 0x6C, 0x75, 0x67, 0x69, 0x6E, 0x20, 0x77, 0x72, 0x69, 0x74, 0x65, 0x73, 0x20, 0x61,
-    0x20, 0x66, 0x72, 0x65, 0x73, 0x68, 0x20, 0x63, 0x6F, 0x70, 0x79, 0x20, 0x77, 0x69, 0x74, 0x68,
-    0x20, 0x74, 0x68, 0x65, 0x20, 0x64, 0x65, 0x66, 0x61, 0x75, 0x6C, 0x74, 0x73, 0x20, 0x62, 0x65,
-    0x6C, 0x6F, 0x77, 0x2E, 0x0D, 0x0A, 0x0D, 0x0A, 0x5B, 0x4F, 0x50, 0x54, 0x49, 0x4F, 0x4E, 0x53,
-    0x5D, 0x0D, 0x0A, 0x3B, 0x20, 0x50, 0x6C, 0x61, 0x79, 0x65, 0x72, 0x73, 0x20, 0x57, 0x49, 0x54,
-    0x48, 0x4F, 0x55, 0x54, 0x20, 0x74, 0x68, 0x65, 0x20, 0x70, 0x6C, 0x75, 0x67, 0x69, 0x6E, 0x20,
-    0x63, 0x61, 0x6E, 0x20, 0x6A, 0x6F, 0x69, 0x6E, 0x20, 0x6C, 0x6F, 0x62, 0x62, 0x69, 0x65, 0x73,
-    0x20, 0x79, 0x6F, 0x75, 0x20, 0x68, 0x6F, 0x73, 0x74, 0x20, 0x2D, 0x20, 0x74, 0x68, 0x65, 0x72,
-    0x65, 0x20, 0x69, 0x73, 0x20, 0x6E, 0x6F, 0x20, 0x73, 0x65, 0x74, 0x74, 0x69, 0x6E, 0x67, 0x20,
-    0x66, 0x6F, 0x72, 0x20, 0x74, 0x68, 0x61, 0x74, 0x2C, 0x20, 0x69, 0x74, 0x20, 0x6A, 0x75, 0x73,
-    0x74, 0x20, 0x77, 0x6F, 0x72, 0x6B, 0x73, 0x2E, 0x0D, 0x0A, 0x3B, 0x20, 0x53, 0x68, 0x6F, 0x77,
-    0x73, 0x20, 0x61, 0x20, 0x70, 0x69, 0x63, 0x74, 0x75, 0x72, 0x65, 0x20, 0x6F, 0x6E, 0x20, 0x74,
-    0x68, 0x65, 0x20, 0x46, 0x45, 0x53, 0x54, 0x49, 0x56, 0x41, 0x4C, 0x20, 0x74, 0x69, 0x6C, 0x65,
-    0x20, 0x69, 0x6E, 0x20, 0x6F, 0x6E, 0x6C, 0x69, 0x6E, 0x65, 0x20, 0x72, 0x6F, 0x61, 0x64, 0x20,
-    0x74, 0x72, 0x69, 0x70, 0x20, 0x6C, 0x6F, 0x62, 0x62, 0x69, 0x65, 0x73, 0x20, 0x2F, 0x20, 0x64,
-    0x65, 0x73, 0x74, 0x69, 0x6E, 0x61, 0x74, 0x69, 0x6F, 0x6E, 0x20, 0x76, 0x6F, 0x74, 0x65, 0x20,
-    0x28, 0x74, 0x68, 0x65, 0x20, 0x67, 0x61, 0x6D, 0x65, 0x20, 0x73, 0x68, 0x69, 0x70, 0x73, 0x20,
-    0x77, 0x69, 0x74, 0x68, 0x6F, 0x75, 0x74, 0x20, 0x6F, 0x6E, 0x65, 0x2C, 0x20, 0x73, 0x6F, 0x20,
-    0x69, 0x74, 0x20, 0x77, 0x61, 0x73, 0x20, 0x62, 0x6C, 0x61, 0x63, 0x6B, 0x29, 0x2E, 0x0D, 0x0A,
-    0x46, 0x69, 0x78, 0x46, 0x65, 0x73, 0x74, 0x69, 0x76, 0x61, 0x6C, 0x54, 0x69, 0x6C, 0x65, 0x20,
-    0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x3B, 0x20, 0x50, 0x69, 0x63, 0x74, 0x75, 0x72,
-    0x65, 0x20, 0x75, 0x73, 0x65, 0x64, 0x20, 0x66, 0x6F, 0x72, 0x20, 0x74, 0x68, 0x65, 0x20, 0x46,
-    0x65, 0x73, 0x74, 0x69, 0x76, 0x61, 0x6C, 0x20, 0x74, 0x69, 0x6C, 0x65, 0x2E, 0x20, 0x49, 0x74,
-    0x20, 0x6D, 0x75, 0x73, 0x74, 0x20, 0x65, 0x78, 0x69, 0x73, 0x74, 0x20, 0x69, 0x6E, 0x20, 0x65,
-    0x76, 0x65, 0x72, 0x79, 0x20, 0x44, 0x65, 0x73, 0x74, 0x69, 0x6E, 0x61, 0x74, 0x69, 0x6F, 0x6E,
-    0x49, 0x6D, 0x61, 0x67, 0x65, 0x73, 0x20, 0x73, 0x69, 0x7A, 0x65, 0x3B, 0x20, 0x72, 0x65, 0x61,
-    0x6C, 0x20, 0x64, 0x65, 0x73, 0x74, 0x69, 0x6E, 0x61, 0x74, 0x69, 0x6F, 0x6E, 0x73, 0x20, 0x61,
-    0x6C, 0x77, 0x61, 0x79, 0x73, 0x20, 0x64, 0x6F, 0x0D, 0x0A, 0x3B, 0x20, 0x28, 0x4E, 0x69, 0x63,
-    0x65, 0x4D, 0x61, 0x73, 0x73, 0x65, 0x6E, 0x61, 0x2C, 0x20, 0x53, 0x69, 0x73, 0x74, 0x65, 0x72,
-    0x6F, 0x6E, 0x2C, 0x20, 0x53, 0x61, 0x69, 0x6E, 0x74, 0x4D, 0x61, 0x72, 0x74, 0x69, 0x6E, 0x2C,
-    0x20, 0x43, 0x61, 0x73, 0x74, 0x65, 0x6C, 0x6C, 0x65, 0x74, 0x74, 0x6F, 0x2C, 0x20, 0x4D, 0x6F,
-    0x6E, 0x74, 0x65, 0x6C, 0x6C, 0x69, 0x6E, 0x6F, 0x2C, 0x20, 0x53, 0x61, 0x6E, 0x47, 0x69, 0x6D,
-    0x69, 0x67, 0x6E, 0x61, 0x6E, 0x6F, 0x29, 0x2E, 0x0D, 0x0A, 0x46, 0x65, 0x73, 0x74, 0x69, 0x76,
-    0x61, 0x6C, 0x50, 0x69, 0x63, 0x74, 0x75, 0x72, 0x65, 0x20, 0x3D, 0x20, 0x4E, 0x69, 0x63, 0x65,
-    0x4D, 0x61, 0x73, 0x73, 0x65, 0x6E, 0x61, 0x0D, 0x0A, 0x3B, 0x20, 0x53, 0x65, 0x6E, 0x64, 0x73,
-    0x20, 0x79, 0x6F, 0x75, 0x72, 0x20, 0x6C, 0x65, 0x76, 0x65, 0x6C, 0x2C, 0x20, 0x62, 0x61, 0x64,
-    0x67, 0x65, 0x20, 0x61, 0x6E, 0x64, 0x20, 0x74, 0x69, 0x74, 0x6C, 0x65, 0x20, 0x74, 0x6F, 0x20,
-    0x74, 0x68, 0x65, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x20, 0x73, 0x68, 0x6F, 0x72, 0x74,
-    0x6C, 0x79, 0x20, 0x61, 0x66, 0x74, 0x65, 0x72, 0x20, 0x79, 0x6F, 0x75, 0x20, 0x63, 0x6F, 0x6E,
-    0x6E, 0x65, 0x63, 0x74, 0x20, 0x28, 0x6C, 0x65, 0x61, 0x64, 0x65, 0x72, 0x62, 0x6F, 0x61, 0x72,
-    0x64, 0x20, 0x2F, 0x20, 0x66, 0x72, 0x69, 0x65, 0x6E, 0x64, 0x73, 0x20, 0x73, 0x68, 0x6F, 0x77,
-    0x20, 0x74, 0x68, 0x65, 0x6D, 0x29, 0x2E, 0x0D, 0x0A, 0x50, 0x75, 0x73, 0x68, 0x50, 0x6C, 0x61,
-    0x79, 0x65, 0x72, 0x43, 0x61, 0x72, 0x64, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A,
-    0x3B, 0x20, 0x47, 0x69, 0x76, 0x65, 0x73, 0x20, 0x74, 0x68, 0x65, 0x20, 0x67, 0x61, 0x6D, 0x65,
-    0x20, 0x6C, 0x6F, 0x6E, 0x67, 0x65, 0x72, 0x20, 0x74, 0x6F, 0x20, 0x73, 0x65, 0x74, 0x20, 0x75,
-    0x70, 0x20, 0x73, 0x65, 0x73, 0x73, 0x69, 0x6F, 0x6E, 0x73, 0x20, 0x61, 0x6E, 0x64, 0x20, 0x6A,
-    0x6F, 0x69, 0x6E, 0x73, 0x20, 0x28, 0x34, 0x30, 0x20, 0x73, 0x20, 0x2D, 0x3E, 0x20, 0x36, 0x35,
-    0x20, 0x73, 0x20, 0x61, 0x6E, 0x64, 0x20, 0x73, 0x69, 0x6D, 0x69, 0x6C, 0x61, 0x72, 0x29, 0x2E,
-    0x20, 0x4B, 0x65, 0x65, 0x70, 0x20, 0x6F, 0x6E, 0x2E, 0x0D, 0x0A, 0x53, 0x65, 0x73, 0x73, 0x69,
-    0x6F, 0x6E, 0x54, 0x69, 0x6D, 0x65, 0x6F, 0x75, 0x74, 0x50, 0x61, 0x74, 0x63, 0x68, 0x20, 0x3D,
-    0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x3B, 0x20, 0x41, 0x64, 0x64, 0x73, 0x20, 0x74, 0x68,
-    0x65, 0x20, 0x58, 0x4E, 0x65, 0x74, 0x20, 0x22, 0x62, 0x79, 0x70, 0x61, 0x73, 0x73, 0x20, 0x73,
-    0x65, 0x63, 0x75, 0x72, 0x69, 0x74, 0x79, 0x22, 0x20, 0x66, 0x6C, 0x61, 0x67, 0x20, 0x74, 0x68,
-    0x65, 0x20, 0x72, 0x65, 0x76, 0x69, 0x76, 0x61, 0x6C, 0x20, 0x6E, 0x65, 0x65, 0x64, 0x73, 0x20,
-    0x66, 0x6F, 0x72, 0x20, 0x70, 0x6C, 0x61, 0x79, 0x65, 0x72, 0x2D, 0x74, 0x6F, 0x2D, 0x70, 0x6C,
-    0x61, 0x79, 0x65, 0x72, 0x20, 0x74, 0x72, 0x61, 0x66, 0x66, 0x69, 0x63, 0x2E, 0x20, 0x4B, 0x65,
-    0x65, 0x70, 0x20, 0x6F, 0x6E, 0x2E, 0x0D, 0x0A, 0x53, 0x65, 0x63, 0x75, 0x72, 0x69, 0x74, 0x79,
-    0x42, 0x79, 0x70, 0x61, 0x73, 0x73, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x3B,
-    0x20, 0x42, 0x6C, 0x61, 0x6E, 0x6B, 0x20, 0x3D, 0x20, 0x74, 0x68, 0x65, 0x20, 0x62, 0x75, 0x69,
-    0x6C, 0x74, 0x2D, 0x69, 0x6E, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x2E, 0x20, 0x4F, 0x6E,
-    0x6C, 0x79, 0x20, 0x73, 0x65, 0x74, 0x20, 0x74, 0x68, 0x69, 0x73, 0x20, 0x74, 0x6F, 0x20, 0x74,
-    0x65, 0x73, 0x74, 0x20, 0x61, 0x67, 0x61, 0x69, 0x6E, 0x73, 0x74, 0x20, 0x61, 0x6E, 0x6F, 0x74,
-    0x68, 0x65, 0x72, 0x20, 0x73, 0x65, 0x72, 0x76, 0x65, 0x72, 0x2C, 0x20, 0x65, 0x2E, 0x67, 0x2E,
-    0x20, 0x31, 0x39, 0x32, 0x2E, 0x31, 0x36, 0x38, 0x2E, 0x31, 0x2E, 0x35, 0x30, 0x0D, 0x0A, 0x53,
-    0x65, 0x72, 0x76, 0x65, 0x72, 0x49, 0x70, 0x20, 0x3D, 0x0D, 0x0A, 0x0D, 0x0A, 0x5B, 0x42, 0x45,
-    0x54, 0x41, 0x5D, 0x0D, 0x0A, 0x3B, 0x20, 0x42, 0x65, 0x74, 0x61, 0x20, 0x74, 0x65, 0x73, 0x74,
-    0x65, 0x72, 0x20, 0x6F, 0x70, 0x74, 0x69, 0x6F, 0x6E, 0x73, 0x2E, 0x20, 0x54, 0x68, 0x65, 0x20,
-    0x64, 0x65, 0x66, 0x61, 0x75, 0x6C, 0x74, 0x73, 0x20, 0x61, 0x72, 0x65, 0x20, 0x77, 0x68, 0x61,
-    0x74, 0x20, 0x65, 0x76, 0x65, 0x72, 0x79, 0x6F, 0x6E, 0x65, 0x20, 0x73, 0x68, 0x6F, 0x75, 0x6C,
-    0x64, 0x20, 0x72, 0x75, 0x6E, 0x20, 0x75, 0x6E, 0x6C, 0x65, 0x73, 0x73, 0x20, 0x79, 0x6F, 0x75,
-    0x20, 0x61, 0x72, 0x65, 0x20, 0x74, 0x6F, 0x6C, 0x64, 0x20, 0x6F, 0x74, 0x68, 0x65, 0x72, 0x77,
-    0x69, 0x73, 0x65, 0x2E, 0x0D, 0x0A, 0x3B, 0x20, 0x53, 0x6B, 0x69, 0x70, 0x73, 0x20, 0x74, 0x68,
-    0x65, 0x20, 0x69, 0x6E, 0x2D, 0x6D, 0x65, 0x6D, 0x6F, 0x72, 0x79, 0x20, 0x72, 0x65, 0x6E, 0x61,
-    0x6D, 0x65, 0x20, 0x6F, 0x66, 0x20, 0x74, 0x68, 0x65, 0x20, 0x70, 0x72, 0x6F, 0x74, 0x65, 0x63,
-    0x74, 0x65, 0x64, 0x20, 0x67, 0x61, 0x6D, 0x65, 0x6D, 0x6F, 0x64, 0x65, 0x73, 0x2E, 0x7A, 0x69,
-    0x70, 0x20, 0x2F, 0x20, 0x7A, 0x69, 0x70, 0x6D, 0x61, 0x6E, 0x69, 0x66, 0x65, 0x73, 0x74, 0x2E,
-    0x78, 0x6D, 0x6C, 0x20, 0x65, 0x6E, 0x74, 0x72, 0x69, 0x65, 0x73, 0x2E, 0x0D, 0x0A, 0x53, 0x6B,
-    0x69, 0x70, 0x46, 0x69, 0x6C, 0x65, 0x73, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A,
-    0x53, 0x6B, 0x69, 0x70, 0x50, 0x6F, 0x70, 0x75, 0x70, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73,
-    0x65, 0x0D, 0x0A, 0x53, 0x6B, 0x69, 0x70, 0x41, 0x76, 0x61, 0x69, 0x6C, 0x20, 0x3D, 0x20, 0x66,
-    0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x3B, 0x20, 0x42, 0x65, 0x68, 0x61, 0x76, 0x65, 0x20, 0x6C,
-    0x69, 0x6B, 0x65, 0x20, 0x74, 0x68, 0x65, 0x20, 0x6F, 0x6C, 0x64, 0x20, 0x76, 0x31, 0x2E, 0x30,
-    0x2E, 0x32, 0x31, 0x20, 0x62, 0x75, 0x69, 0x6C, 0x64, 0x20, 0x28, 0x66, 0x6F, 0x72, 0x20, 0x63,
-    0x6F, 0x6E, 0x73, 0x6F, 0x6C, 0x65, 0x73, 0x20, 0x74, 0x68, 0x61, 0x74, 0x20, 0x63, 0x72, 0x61,
-    0x73, 0x68, 0x20, 0x6F, 0x6E, 0x20, 0x74, 0x68, 0x65, 0x20, 0x6E, 0x65, 0x77, 0x65, 0x72, 0x20,
-    0x62, 0x65, 0x68, 0x61, 0x76, 0x69, 0x6F, 0x75, 0x72, 0x2C, 0x20, 0x65, 0x2E, 0x67, 0x2E, 0x20,
-    0x61, 0x6E, 0x20, 0x6F, 0x6C, 0x64, 0x65, 0x72, 0x20, 0x67, 0x61, 0x6D, 0x65, 0x20, 0x62, 0x75,
-    0x69, 0x6C, 0x64, 0x29, 0x2E, 0x0D, 0x0A, 0x4C, 0x65, 0x67, 0x61, 0x63, 0x79, 0x20, 0x3D, 0x20,
-    0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x0D, 0x0A, 0x3B, 0x20, 0x2D, 0x2D, 0x2D, 0x20, 0x4C,
-    0x6F, 0x67, 0x67, 0x69, 0x6E, 0x67, 0x20, 0x28, 0x6E, 0x65, 0x65, 0x64, 0x65, 0x64, 0x20, 0x77,
-    0x68, 0x65, 0x6E, 0x20, 0x79, 0x6F, 0x75, 0x20, 0x73, 0x65, 0x6E, 0x64, 0x20, 0x6C, 0x6F, 0x67,
-    0x73, 0x29, 0x20, 0x2D, 0x2D, 0x2D, 0x0D, 0x0A, 0x4C, 0x6F, 0x67, 0x20, 0x3D, 0x20, 0x66, 0x61,
-    0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x43, 0x72, 0x61, 0x73, 0x68, 0x4C, 0x6F, 0x67, 0x20, 0x3D, 0x20,
-    0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x3B, 0x20, 0x4E, 0x6F, 0x20, 0x6C, 0x6F, 0x67, 0x20,
-    0x75, 0x6E, 0x74, 0x69, 0x6C, 0x20, 0x74, 0x68, 0x69, 0x73, 0x20, 0x6D, 0x61, 0x6E, 0x79, 0x20,
-    0x73, 0x65, 0x63, 0x6F, 0x6E, 0x64, 0x73, 0x20, 0x61, 0x66, 0x74, 0x65, 0x72, 0x20, 0x65, 0x76,
-    0x65, 0x72, 0x79, 0x20, 0x67, 0x61, 0x6D, 0x65, 0x20, 0x73, 0x74, 0x61, 0x72, 0x74, 0x20, 0x28,
-    0x33, 0x30, 0x2D, 0x39, 0x30, 0x30, 0x29, 0x2E, 0x0D, 0x0A, 0x4C, 0x61, 0x74, 0x65, 0x4C, 0x6F,
-    0x67, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x4C, 0x61, 0x74, 0x65, 0x4C,
-    0x6F, 0x67, 0x53, 0x65, 0x63, 0x6F, 0x6E, 0x64, 0x73, 0x20, 0x3D, 0x20, 0x31, 0x32, 0x30, 0x0D,
-    0x0A, 0x3B, 0x20, 0x4E, 0x6F, 0x20, 0x6C, 0x6F, 0x67, 0x67, 0x69, 0x6E, 0x67, 0x20, 0x61, 0x6E,
-    0x64, 0x20, 0x6E, 0x6F, 0x20, 0x6C, 0x6F, 0x67, 0x2D, 0x6F, 0x6E, 0x6C, 0x79, 0x20, 0x68, 0x6F,
-    0x6F, 0x6B, 0x73, 0x20, 0x75, 0x6E, 0x74, 0x69, 0x6C, 0x20, 0x74, 0x68, 0x69, 0x73, 0x20, 0x6D,
-    0x61, 0x6E, 0x79, 0x20, 0x73, 0x65, 0x63, 0x6F, 0x6E, 0x64, 0x73, 0x20, 0x61, 0x66, 0x74, 0x65,
-    0x72, 0x20, 0x65, 0x76, 0x65, 0x72, 0x79, 0x20, 0x67, 0x61, 0x6D, 0x65, 0x20, 0x73, 0x74, 0x61,
-    0x72, 0x74, 0x20, 0x28, 0x33, 0x30, 0x2D, 0x39, 0x30, 0x30, 0x29, 0x2C, 0x20, 0x74, 0x68, 0x65,
-    0x6E, 0x20, 0x65, 0x76, 0x65, 0x72, 0x79, 0x74, 0x68, 0x69, 0x6E, 0x67, 0x20, 0x73, 0x74, 0x61,
-    0x72, 0x74, 0x73, 0x20, 0x61, 0x74, 0x20, 0x6F, 0x6E, 0x63, 0x65, 0x2E, 0x0D, 0x0A, 0x47, 0x75,
-    0x65, 0x73, 0x74, 0x4C, 0x6F, 0x67, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A,
-    0x47, 0x75, 0x65, 0x73, 0x74, 0x4C, 0x6F, 0x67, 0x53, 0x65, 0x63, 0x6F, 0x6E, 0x64, 0x73, 0x20,
-    0x3D, 0x20, 0x31, 0x32, 0x30, 0x0D, 0x0A, 0x0D, 0x0A, 0x3B, 0x20, 0x2D, 0x2D, 0x2D, 0x20, 0x44,
-    0x69, 0x61, 0x67, 0x6E, 0x6F, 0x73, 0x74, 0x69, 0x63, 0x73, 0x20, 0x28, 0x6F, 0x6E, 0x6C, 0x79,
-    0x20, 0x77, 0x69, 0x74, 0x68, 0x20, 0x4C, 0x6F, 0x67, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65,
-    0x29, 0x20, 0x2D, 0x2D, 0x2D, 0x0D, 0x0A, 0x4E, 0x65, 0x74, 0x44, 0x69, 0x61, 0x67, 0x20, 0x3D,
-    0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x47, 0x72, 0x69, 0x64, 0x44, 0x69, 0x61, 0x67,
-    0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x57, 0x61, 0x69, 0x74, 0x44, 0x69,
-    0x61, 0x67, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x4C, 0x6F, 0x63, 0x6B,
-    0x44, 0x69, 0x61, 0x67, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x53, 0x65,
-    0x6E, 0x64, 0x53, 0x74, 0x6B, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x4B,
-    0x65, 0x65, 0x70, 0x41, 0x6C, 0x6C, 0x46, 0x72, 0x61, 0x6D, 0x65, 0x73, 0x20, 0x3D, 0x20, 0x66,
-    0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x3B, 0x20, 0x43, 0x6F, 0x6E, 0x74, 0x72, 0x6F, 0x6C, 0x6C,
-    0x65, 0x72, 0x20, 0x62, 0x75, 0x74, 0x74, 0x6F, 0x6E, 0x20, 0x63, 0x68, 0x61, 0x6E, 0x67, 0x65,
-    0x73, 0x20, 0x69, 0x6E, 0x20, 0x74, 0x68, 0x65, 0x20, 0x6C, 0x6F, 0x67, 0x2E, 0x0D, 0x0A, 0x50,
-    0x61, 0x64, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x0D, 0x0A, 0x3B, 0x20,
-    0x2D, 0x2D, 0x2D, 0x20, 0x42, 0x65, 0x68, 0x61, 0x76, 0x69, 0x6F, 0x75, 0x72, 0x20, 0x73, 0x77,
-    0x69, 0x74, 0x63, 0x68, 0x65, 0x73, 0x20, 0x28, 0x6C, 0x65, 0x61, 0x76, 0x65, 0x20, 0x61, 0x6C,
-    0x6F, 0x6E, 0x65, 0x20, 0x75, 0x6E, 0x6C, 0x65, 0x73, 0x73, 0x20, 0x61, 0x73, 0x6B, 0x65, 0x64,
-    0x29, 0x20, 0x2D, 0x2D, 0x2D, 0x0D, 0x0A, 0x53, 0x74, 0x75, 0x6E, 0x74, 0x53, 0x6E, 0x61, 0x70,
-    0x73, 0x68, 0x6F, 0x74, 0x73, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x4C, 0x6F,
-    0x67, 0x48, 0x6F, 0x6C, 0x64, 0x44, 0x75, 0x72, 0x69, 0x6E, 0x67, 0x4A, 0x6F, 0x69, 0x6E, 0x20,
-    0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x53, 0x74, 0x75, 0x63, 0x6B, 0x4C, 0x6F, 0x61,
-    0x64, 0x69, 0x6E, 0x67, 0x57, 0x61, 0x74, 0x63, 0x68, 0x64, 0x6F, 0x67, 0x20, 0x3D, 0x20, 0x74,
-    0x72, 0x75, 0x65, 0x0D, 0x0A, 0x4F, 0x62, 0x73, 0x65, 0x72, 0x76, 0x61, 0x74, 0x69, 0x6F, 0x6E,
-    0x48, 0x6F, 0x6F, 0x6B, 0x73, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x46, 0x61,
-    0x69, 0x6C, 0x46, 0x72, 0x65, 0x65, 0x72, 0x6F, 0x61, 0x6D, 0x53, 0x74, 0x61, 0x74, 0x73, 0x20,
-    0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x4B, 0x65, 0x65, 0x70, 0x50, 0x6C, 0x75, 0x67,
-    0x69, 0x6E, 0x52, 0x65, 0x73, 0x75, 0x6C, 0x74, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D,
-    0x0A, 0x4E, 0x6F, 0x43, 0x61, 0x6E, 0x63, 0x65, 0x6C, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73,
-    0x65, 0x0D, 0x0A, 0x49, 0x6E, 0x73, 0x65, 0x63, 0x75, 0x72, 0x65, 0x53, 0x6F, 0x63, 0x6B, 0x65,
-    0x74, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x45, 0x6E, 0x75, 0x6D, 0x34, 0x32,
-    0x43, 0x6F, 0x6D, 0x70, 0x6C, 0x65, 0x74, 0x69, 0x6F, 0x6E, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75,
-    0x65, 0x0D, 0x0A, 0x58, 0x4E, 0x65, 0x74, 0x52, 0x65, 0x73, 0x74, 0x61, 0x72, 0x74, 0x20, 0x3D,
-    0x20, 0x66, 0x61, 0x6C, 0x73, 0x65, 0x0D, 0x0A, 0x54, 0x72, 0x61, 0x63, 0x65, 0x48, 0x6F, 0x6F,
-    0x6B, 0x73, 0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x51, 0x75, 0x69, 0x65, 0x74,
-    0x20, 0x3D, 0x20, 0x74, 0x72, 0x75, 0x65, 0x0D, 0x0A, 0x58, 0x67, 0x69, 0x20, 0x3D, 0x20, 0x74,
-    0x72, 0x75, 0x65, 0x0D, 0x0A, 0x50, 0x72, 0x6F, 0x62, 0x65, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C,
-    0x73, 0x65, 0x0D, 0x0A, 0x4E, 0x6F, 0x53, 0x65, 0x73, 0x73, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C,
-    0x73, 0x65, 0x0D, 0x0A, 0x46, 0x72, 0x53, 0x77, 0x61, 0x70, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C,
-    0x73, 0x65, 0x0D, 0x0A, 0x42, 0x61, 0x72, 0x65, 0x20, 0x3D, 0x20, 0x66, 0x61, 0x6C, 0x73, 0x65,
-    0x0D, 0x0A, 0x3B, 0x20, 0x49, 0x6E, 0x73, 0x74, 0x61, 0x6C, 0x6C, 0x20, 0x6F, 0x6E, 0x6C, 0x79,
-    0x20, 0x70, 0x61, 0x72, 0x74, 0x20, 0x6F, 0x66, 0x20, 0x74, 0x68, 0x65, 0x20, 0x70, 0x6C, 0x75,
-    0x67, 0x69, 0x6E, 0x20, 0x28, 0x63, 0x72, 0x61, 0x73, 0x68, 0x20, 0x68, 0x75, 0x6E, 0x74, 0x69,
-    0x6E, 0x67, 0x29, 0x3A, 0x20, 0x61, 0x6C, 0x6C, 0x2C, 0x20, 0x30, 0x2C, 0x20, 0x31, 0x2C, 0x20,
-    0x32, 0x20, 0x6F, 0x72, 0x20, 0x33, 0x2E, 0x0D, 0x0A, 0x53, 0x74, 0x61, 0x67, 0x65, 0x20, 0x3D,
-    0x20, 0x61, 0x6C, 0x6C, 0x0D, 0x0A,
-};
+// v1.0.50: the public ini only lists Log (Drivatars / DrivatarCount are still read when typed by hand but are no longer listed).  The first line comment
+// "FH2Revival v1.0.50 settings" is the layout marker: any other file (old long layout, or the v1.0.78 - v1.0.114 layout) is replaced by this layout.
+// v1.0.78: the minimal public ini.  Every other setting still exists (typed by hand it still works) but is not listed here.  The section
+// name [ONLINE ROAD TRIP] tells the plugin that the file already is in this layout; an older file is replaced by this layout
+// (see FH2_MigrateIni).
+static const CHAR g_FH2IniV2[] =
+    "; FH2Revival v1.0.50 settings\r\n"
+    "[GENERAL]\r\n"
+    "Log = false            ; set to true only when asked to send logs\r\n";
 struct FH2_INIKEY { const CHAR* key; BOOL def; const CHAR* wTrue; const CHAR* wFalse; };
 static const FH2_INIKEY g_FH2IniKeys[] =
 {
@@ -5186,6 +5219,13 @@ static const FH2_INIKEY g_FH2IniKeys[] =
     { "SkipPopup",            FALSE, "skippopup", NULL },
     { "SkipAvail",            FALSE, "skipavail", NULL },
     { "Legacy",               FALSE, "legacy",    NULL },
+    { "VoteInfo",             FALSE, "voteinfo",  NULL },
+    { "ReportResults",        TRUE,  NULL,        "noreport" },   // v1.0.52: send the race results (all cars) to the server for the website
+    { "SoloPulse",            FALSE, "solopulse", NULL },       // v1.0.54: experimental solo start (pulse)
+    { "AiKeep",               FALSE, "aikeep", NULL },          // v1.0.60: keep the max-AI setting of the lobby (experiment)
+    { "SoloStart",            FALSE, "solostart", NULL },       // v1.0.55: start-gate hook (host alone passes the launch check)
+    { "SoloForce",            FALSE, "soloforce", NULL },       // v1.0.53: experimental solo start (see notes)
+    { "LobbyView",            FALSE, "lobbyview", NULL },       // v1.0.51: lobby phase probe (needs Log = true)       // v1.0.49: vote trace to FH2Vote.log (no Log needed)
     { "Log",                  FALSE, "log",       NULL },
     { "CrashLog",             FALSE, "crashlog",  NULL },
     { "NetDiag",              FALSE, "netdiag",   NULL },
@@ -5212,6 +5252,18 @@ static const FH2_INIKEY g_FH2IniKeys[] =
     { "NoSess",               FALSE, "nosess",    NULL },
     { "FrSwap",               FALSE, "frswap",    "nofrswap" },
     { "Bare",                 FALSE, "bare",      NULL },
+    { "CardFix",              FALSE, "cardfix",   "nocardfix" },   // v1.0.83 / v1.0.89
+    { "CardRearm",            FALSE, "cardrearm", "nocardrearm" }, // v1.0.90
+    { "CardShow",             TRUE,  "cardshow", "nocardshow" },   // v1.0.92
+    { "ClubFix",              TRUE,  "clubfix",  "noclubfix" },    // v1.0.95
+    { "JoinWait",             FALSE, "joinwait", "nojoinwait" },   // v1.0.98 (experiment)
+    { "ForceEnter",           TRUE,  "forceenter", "noforceenter" }, // v1.0.100 (experiment)
+    { "BotCollision",         FALSE, NULL,         "nobotcollision" }, // v1.0.102 (test)
+    { "HelperFix",            TRUE,  NULL,         "nohelperfix" },    // v1.0.50 build 5
+    { "AiKindFix",            FALSE, "aikindfix",  NULL },        // v1.0.110 (experiment)
+    { "AiSnapFix",            FALSE, "aisnapfix",  NULL },        // v1.0.112 (experiment)
+    { "AiBufFix",             FALSE, "aibuffix",   NULL },        // v1.0.113 (experiment)
+    { "AiMsgFix",             FALSE, "aimsgfix",   NULL },        // v1.0.114 (experiment)
 };
 #define FH2_INIKEY_COUNT (sizeof(g_FH2IniKeys) / sizeof(g_FH2IniKeys[0]))
 
@@ -5252,6 +5304,7 @@ static VOID FH2_IniToWords(const CHAR* raw, CHAR* out, int cap)
     BOOL val[FH2_INIKEY_COUNT];
     for (int i = 0; i < (int)FH2_INIKEY_COUNT; ++i) val[i] = g_FH2IniKeys[i].def;
     BOOL lateLog = FALSE, guestLog = FALSE;
+    BOOL drivatars = FALSE; int drivCount = 5;   // v1.0.78
     CHAR lateSec[8] = { 0 }, guestSec[8] = { 0 }, festPic[40] = { 0 }, serverIp[20] = { 0 }, stage[8] = { 0 };
 
     const CHAR* p = raw;
@@ -5279,7 +5332,17 @@ static VOID FH2_IniToWords(const CHAR* raw, CHAR* out, int cap)
         for (int i = 0; i < (int)FH2_INIKEY_COUNT; ++i)
             if (FH2_IniEq(key, g_FH2IniKeys[i].key)) { val[i] = FH2_IniBool(v, g_FH2IniKeys[i].def); known = TRUE; break; }
         if (known) continue;
-        if (FH2_IniEq(key, "LateLog"))              lateLog = FH2_IniBool(v, FALSE);
+        if (FH2_IniEq(key, "Drivatars"))            drivatars = FH2_IniBool(v, FALSE);   // v1.0.78
+        else if (FH2_IniEq(key, "DrivatarCount"))   // v1.0.78: 1..7, a higher number becomes 7 (the game has 8 slots, you are one of them)
+        {
+            int n = 0, k = 0;
+            for (; k < 4 && v[k] >= '0' && v[k] <= '9'; ++k) n = n * 10 + (v[k] - '0');
+            if (k == 0) n = 5;
+            if (n > 7) n = 7;
+            if (n < 1) n = 1;
+            drivCount = n;
+        }
+        else if (FH2_IniEq(key, "LateLog"))         lateLog = FH2_IniBool(v, FALSE);
         else if (FH2_IniEq(key, "GuestLog"))        guestLog = FH2_IniBool(v, FALSE);
         else if (FH2_IniEq(key, "LateLogSeconds"))  { int k = 0; for (; k < 4 && v[k] >= '0' && v[k] <= '9'; ++k) lateSec[k] = v[k]; lateSec[k] = 0; }
         else if (FH2_IniEq(key, "GuestLogSeconds")) { int k = 0; for (; k < 4 && v[k] >= '0' && v[k] <= '9'; ++k) guestSec[k] = v[k]; guestSec[k] = 0; }
@@ -5308,11 +5371,35 @@ static VOID FH2_IniToWords(const CHAR* raw, CHAR* out, int cap)
         if (w) FH2_AddWord(out, cap, w);
     }
     CHAR tmp[48];
+    if (drivatars) { FH2_AddWord(out, cap, "drivon"); FH2_AddWord(out, cap, "aikeep"); FH2_AddWord(out, cap, "solostart"); }   // v1.0.78: one switch = AI drivers + start alone
+    { strcpy(tmp, "drivcount="); int l = (int)strlen(tmp); tmp[l] = (CHAR)('0' + drivCount); tmp[l + 1] = 0; FH2_AddWord(out, cap, tmp); }
     if (lateLog)  { strcpy(tmp, "latelog"); strcat(tmp, lateSec);   FH2_AddWord(out, cap, tmp); }
     if (guestLog) { strcpy(tmp, "guest");   strcat(tmp, guestSec);   FH2_AddWord(out, cap, tmp); }
     if (festPic[0])  { strcpy(tmp, "festpic="); strcat(tmp, festPic);   FH2_AddWord(out, cap, tmp); }
     if (serverIp[0]) { strcpy(tmp, "real=");    strcat(tmp, serverIp);  FH2_AddWord(out, cap, tmp); }
     if (stage[0])    { strcpy(tmp, "stage");    strcat(tmp, stage);     FH2_AddWord(out, cap, tmp); }
+}
+
+
+// ---- v1.0.78: ini migration -----------------------------------------------------------------------------------------------------------------
+static VOID FH2_WriteWholeFile(const CHAR* path, const CHAR* data, int len)
+{
+    HANDLE h = CreateFile(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD wr = 0;
+    WriteFile(h, data, (DWORD)len, &wr, NULL);
+    CloseHandle(h);
+}
+
+// If raw is NOT in the short layout (no [ONLINE ROAD TRIP] section) the file is simply replaced by the short layout with its defaults (nothing is carried over,
+// the old file is not kept).  Best effort: if the file cannot be written the plugin goes on with the short layout in memory.
+static VOID FH2_MigrateIni(CHAR* raw, int cap)
+{
+    if (strstr(raw, "FH2Revival v1.0.50 settings")) return;   // v1.0.50: the layout is recognised by the comment on its first line (older layouts never have it)
+    int l = (int)sizeof(g_FH2IniV2) - 1;
+    FH2_WriteWholeFile(MOUNT_POINT "\\FH2Revival.ini", g_FH2IniV2, l);
+    if (l >= cap) l = cap - 1;
+    memcpy(raw, g_FH2IniV2, l); raw[l] = 0;
 }
 
 // Fills buf with the config words.  Returns 1 when they came from FH2Revival.ini (or the built-in defaults), 2 when from an old FH2Synth.txt.
@@ -5327,6 +5414,7 @@ static int FH2_LoadConfigWords(CHAR* buf, int cap)
         ReadFile(h, raw, sizeof(raw) - 1, &got, NULL);
         CloseHandle(h);
         raw[got] = 0;
+        FH2_MigrateIni(raw, sizeof(raw));   // v1.0.78: an ini in the old long layout is replaced by the short layout (the old file is not kept) (raw now holds the new text)
         FH2_IniToWords(raw, buf, cap);
         g_FH2CfgFromIni = TRUE;
         return 1;
@@ -5346,7 +5434,7 @@ static int FH2_LoadConfigWords(CHAR* buf, int cap)
     if (h != INVALID_HANDLE_VALUE)
     {
         DWORD wr = 0;
-        WriteFile(h, g_FH2DefaultIni, sizeof(g_FH2DefaultIni), &wr, NULL);
+        WriteFile(h, g_FH2IniV2, sizeof(g_FH2IniV2) - 1, &wr, NULL);
         CloseHandle(h);
     }
     raw[0] = 0;
@@ -5362,7 +5450,23 @@ VOID FH2_EarlyLogFlag()
 {
     CHAR buf[768] = { 0 };
     FH2_LoadConfigWords(buf, sizeof(buf));   // v1.0.48: FH2Revival.ini (or an old FH2Synth.txt, or the built-in defaults)
-    if (strstr(buf, "log")) g_FH2LogEnabled = TRUE;
+    // v1.0.79: the plugin stays loaded when the game is relaunched, and this runs at every title start: the switches the ini controls are set from scratch,
+    // so changing them in FH2Revival.ini (Log, Drivatars, DrivatarCount, ...) works with the next launch of the game, not only after a console restart.
+    g_FH2VoteInfo = FALSE; g_FH2LobbyView = FALSE; g_FH2SoloForce = FALSE; g_FH2SoloPulse = FALSE; g_FH2SoloStart = FALSE; g_FH2AiKeep = FALSE;
+    g_FH2Drivatars = FALSE; g_FH2DrivCount = 5; g_FH2CardFix = (strstr(buf, "cardfix") && !strstr(buf, "nocardfix")) ? TRUE : FALSE; g_FH2CardRearm = (strstr(buf, "cardrearm") && !strstr(buf, "nocardrearm")) ? TRUE : FALSE; g_FH2CardShow = (strstr(buf, "cardshow") && !strstr(buf, "nocardshow")) ? TRUE : FALSE; g_FH2ClubFix = (strstr(buf, "clubfix") && !strstr(buf, "noclubfix")) ? TRUE : FALSE; g_FH2JoinWait = (strstr(buf, "joinwait") && !strstr(buf, "nojoinwait")) ? TRUE : FALSE; g_FH2ForceEnter = (strstr(buf, "forceenter") && !strstr(buf, "noforceenter")) ? TRUE : FALSE; g_FH2NoBotCollision = strstr(buf, "nobotcollision") ? TRUE : FALSE; g_FH2NoHelperFix = strstr(buf, "nohelperfix") ? TRUE : FALSE; g_FH2AiKindFix = (strstr(buf, "aikindfix") && !strstr(buf, "noaikindfix")) ? TRUE : FALSE; g_FH2AiSnapFix = (strstr(buf, "aisnapfix") && !strstr(buf, "noaisnapfix")) ? TRUE : FALSE; g_FH2AiBufFix = (strstr(buf, "aibuffix") && !strstr(buf, "noaibuffix")) ? TRUE : FALSE; g_FH2AiMsgFix = (strstr(buf, "aimsgfix") && !strstr(buf, "noaimsgfix")) ? TRUE : FALSE;
+    g_FH2LogEnabled = strstr(buf, "log") ? TRUE : FALSE;
+    if (strstr(buf, "voteinfo")) g_FH2VoteInfo = TRUE;   // v1.0.49
+    g_FH2NoReport = strstr(buf, "noreport") ? TRUE : FALSE;   // v1.0.52
+    if (strstr(buf, "lobbyview")) g_FH2LobbyView = TRUE;   // v1.0.51
+    if (strstr(buf, "soloforce")) g_FH2SoloForce = TRUE;   // v1.0.53
+    if (strstr(buf, "solopulse")) g_FH2SoloPulse = TRUE;   // v1.0.54
+    if (strstr(buf, "solostart")) g_FH2SoloStart = TRUE;   // v1.0.55
+    if (strstr(buf, "aikeep")) g_FH2AiKeep = TRUE;   // v1.0.60
+    if (strstr(buf, "drivon")) g_FH2Drivatars = TRUE;   // v1.0.78
+    {   // v1.0.78: "drivcount=N" (1..7)
+        const CHAR* dp = strstr(buf, "drivcount=");
+        if (dp) { dp += 10; DWORD n = 0; while (*dp >= '0' && *dp <= '9' && n < 100) { n = n * 10 + (DWORD)(*dp - '0'); ++dp; } if (n > 7) n = 7; if (n < 1) n = 1; g_FH2DrivCount = n; }
+    }
     if (strstr(buf, "nodiag")) g_FH2NoDiag = TRUE;   // v1.0.22
     if (strstr(buf, "nohold")) g_FH2NoHold = TRUE;   // v1.0.23
     if (strstr(buf, "legacy")) { g_FH2Legacy = TRUE; g_FH2NoHold = TRUE; }   // v1.0.26
@@ -5440,6 +5544,7 @@ VOID FH2_EarlyLogFlag()
     if (strstr(buf, "bare"))    { g_FH2NoSess = TRUE; g_FH2NoProbe = TRUE; g_FH2Quiet = TRUE; }
     FH2_Log("v1.0.48 config source: %s  words: %s", g_FH2CfgFromIni ? "FH2Revival.ini" : "FH2Synth.txt (old)", buf);
     FH2_Log("v1.0.43 config: waitdiag=%d lockdiag=%d griddiag=%d sendstk=%d guest=%d/%ums nosnap=%d keepall=%d watch=%d latelog=%d/%ums netdiag=%d legacy=%d hold=%d nodiag=%d pad=%d nocancel=%d quiet=%d nosess=%d noprobe=%d xgi=%d stage=%d skip files/popup/avail=%d/%d/%d frswap=%d", g_FH2WaitDiag ? 1 : 0, g_FH2LockDiag ? 1 : 0, g_FH2GridDiag ? 1 : 0, g_FH2SendStk ? 1 : 0, g_FH2GuestLog ? 1 : 0, (unsigned)g_FH2GuestMs, g_FH2NoSnap ? 1 : 0, g_FH2KeepAll ? 1 : 0, !g_FH2NoWatch, g_FH2LateLog ? 1 : 0, (unsigned)g_FH2LateMs, g_FH2NetDiag ? 1 : 0, g_FH2Legacy ? 1 : 0, g_FH2NoHold ? 0 : 1, g_FH2NoDiag ? 1 : 0, g_FH2Pad ? 1 : 0, g_FH2NoCancel ? 1 : 0, g_FH2Quiet ? 1 : 0, g_FH2NoSess ? 1 : 0, g_FH2NoProbe ? 1 : 0, g_FH2Xgi ? 1 : 0, g_FH2Stage, g_FH2SkipFiles ? 1 : 0, g_FH2SkipPopup ? 1 : 0, g_FH2SkipAvail ? 1 : 0, g_FH2FrSwap ? 1 : 0);
+    FH2_Log("v1.0.95 club: XLiveBase (app 0xFC, 0x0005xxxx) calls are tracked, result + request buffer + request object (0x0005000C) logged; ClubFix=%d%s", g_FH2ClubFix ? 1 : 0, g_FH2Xgi ? "" : " - tracking INACTIVE (xgi is off)");
 }
 
 static VOID FH2_ReadSynthConfig()
@@ -5682,14 +5787,20 @@ struct FH2_XGI_PEND
 {
     volatile DWORD used;
     DWORD seq, tick, msg, ovl, nptr, snaps, haveSnap, forced, keep;
+    DWORD qLog, stallTick, stallN;   // v1.0.81: queue line written / last stall line tick / stall lines written
     DWORD fEvt, fCr, fCtx;   // v1.0.44: hEvent / completion routine / completion context of the overlapped when the plugin completed it (the real Live completion never changes these)
     DWORD ptr[4];
     DWORD snap[7];
     BYTE  pre[4][64];
+    // v1.0.94: XStringVerify (0x0005000C) request object: the first word of the request buffer points to a 0x440-byte object the game built.
+    DWORD objp, objN, onp, optr[8];
+    BYTE  obj0[0x440];
+    BYTE  opre[8][64];
 };
 static FH2_XGI_PEND g_FH2XgiPend[FH2_XGI_PEND_N];
 static volatile LONG g_FH2XgiSeq = 0;
 static volatile DWORD g_FH2LastEndTick = 0;   // v0.9.24: tick of the last B0015 (end session) call
+static volatile DWORD g_FH2LastDelTick = 0;   // v1.0.81: tick of the last B0012 (session delete) call
 static volatile LONG g_FH2FrSwapN = 0;
 static volatile DWORD g_FH2FreeRoamTick = 0;   // v1.0.7: tick of the last free-roam session create (flags 0x823, 0 public slots)
 // v0.9.20: counters for the heartbeat file (read only; no logging from here).
@@ -5707,6 +5818,14 @@ static BOOL FH2_XgiTracked(DWORD msg)
         return TRUE;
     }
     return FALSE;
+}
+
+// v1.0.93: club diagnostic.  The game sends app 0xFC (XLiveBase) message 0x0005000C (request buffer 0x28 bytes, on the stack)
+// every time a text field of the create-club screen is opened.  On the xbGuard stealth server the answer is "Feature unavailable...";
+// on other servers it works.  Observe only: the call is queued as usual and only the result words + the request buffer are logged.
+static BOOL FH2_XgiTrackedLive(DWORD app, DWORD msg)
+{
+    return app == 0xFC && (msg & 0xFFFF0000) == 0x00050000;
 }
 
 static BOOL FH2_XgiPtrOk(DWORD v)
@@ -5730,6 +5849,82 @@ static VOID FH2_Hex(CHAR* out, const BYTE* p, int n)
     static const CHAR hx[] = "0123456789ABCDEF";
     for (int i = 0; i < n; ++i) { out[i * 2] = hx[p[i] >> 4]; out[i * 2 + 1] = hx[p[i] & 15]; }
     out[n * 2] = 0;
+}
+
+// v1.0.94: pointer candidates inside the request object (the response buffer / string data the game handed to XStringVerify).
+static BOOL FH2_V94_PtrOk(DWORD v, DWORD objp)
+{
+    if (v & 3) return FALSE;
+    if (v < 0x00100000 || v >= 0x90000000) return FALSE;
+    if (v >= objp && v < objp + 0x440) return FALSE;
+    return MmIsAddressValid((PVOID)v) && MmIsAddressValid((PVOID)(v + 63));
+}
+
+// Called from the call hook (before the system sees the request): copy the object and the first 64 bytes behind up to 8 pointers in it.
+static VOID FH2_V94_Capture(FH2_XGI_PEND& pe, DWORD objp)
+{
+    pe.objp = 0; pe.objN = 0; pe.onp = 0;
+    if (!objp || (objp & 3)) return;
+    if (!FH2_SafeCopy(pe.obj0, objp, 0x440)) return;
+    pe.objp = objp;
+    for (DWORD i = 0; i < 0x440 / 4 && pe.onp < 8; ++i)
+    {
+        DWORD v = ((const DWORD*)pe.obj0)[i];
+        if (!FH2_V94_PtrOk(v, objp)) continue;
+        BOOL dup = FALSE;
+        for (DWORD m = 0; m < pe.onp; ++m) if (pe.optr[m] == v) dup = TRUE;
+        if (dup) continue;
+        pe.optr[pe.onp] = v;
+        FH2_SafeCopy(pe.opre[pe.onp], v, 64);
+        ++pe.onp;
+    }
+}
+
+// v1.0.95: ClubFix.  The game's club text check is XStringVerify (XLiveBase 0x0005000C).  v1.0.94 logs: on proto the answer comes after ~0.3 s and is
+// 10 bytes (WORD 1, DWORD pointer to the result array = response buffer + 6, one HRESULT = 0 = text OK); on the xbGuard stealth server the call completes at once
+// with 0 bytes and the game then says "Feature unavailable".  The request object (word 0 of the request buffer) holds the game's response buffer (+0x2C) and its
+// size (+0x30, 6 + 4 per string).  This hook runs the real call, and when it has already completed with an empty / failed answer it writes the proto-style
+// "every string OK" reply and the byte count itself, on the game's own thread before the game looks at it.  A call that is still pending after 40 ms (proto) is left alone.
+static DWORD g_FH2StrVerFwd = 0;
+static volatile LONG g_FH2ClubFixN = 0;
+
+static DWORD FH2_StringVerifyHook(DWORD a0, DWORD a1, DWORD a2, DWORD a3, DWORD a4, DWORD a5, DWORD a6, DWORD a7)
+{
+    typedef DWORD (*PFN8)(DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD);
+    PFN8 fwd = (PFN8)g_FH2StrVerFwd;
+    DWORD r = fwd(a0, a1, a2, a3, a4, a5, a6, a7);
+    if ((LONG)r < 0 || a2 < 0x10000 || (a2 & 3) || !FH2_ProbeReadable(a2, 28)) return r;
+
+    volatile DWORD* ov = (volatile DWORD*)a2;
+    DWORD t0 = GetTickCount();
+    while (ov[0] == 0x000003E5 && (GetTickCount() - t0) < 40) Sleep(1);
+    DWORD low = ov[0], high = ov[1];
+    if (low == 0x000003E5 || (low == 0 && high != 0)) return r;      // still pending (real answer comes later) or a normal non-empty answer
+
+    LONG nth = InterlockedIncrement(&g_FH2ClubFixN);
+    DWORD obj = 0, w[3] = { 0, 0, 0 };
+    if (!FH2_SafeCopy(&obj, a3, 4) || obj < 0x10000 || (obj & 3) || !FH2_SafeCopy(w, obj + 0x28, 12))
+    {
+        if (nth <= 20) FH2_Log("v1.0.95 CLUBFIX: #%d empty XStringVerify answer (low=%08X high=%08X) but the request object is unreadable (buf=%08X obj=%08X) - nothing changed", nth, low, high, a3, obj);
+        return r;
+    }
+    DWORD pResp = w[1], size = w[2];
+    if (size < 10 || size > 6 + 4 * 32 || ((size - 6) & 3) || pResp < 0x10000 || !MmIsAddressValid((PVOID)pResp) || !MmIsAddressValid((PVOID)(pResp + size - 1)))
+    {
+        if (nth <= 20) FH2_Log("v1.0.95 CLUBFIX: #%d empty XStringVerify answer (low=%08X high=%08X) but response buffer %08X / size %u look wrong - nothing changed", nth, low, high, pResp, size);
+        return r;
+    }
+    DWORD n = (size - 6) / 4;
+    volatile BYTE* p = (volatile BYTE*)pResp;
+    DWORD res = pResp + 6;
+    p[0] = 0; p[1] = (BYTE)n;
+    p[2] = (BYTE)(res >> 24); p[3] = (BYTE)(res >> 16); p[4] = (BYTE)(res >> 8); p[5] = (BYTE)res;
+    for (DWORD i = 6; i < size; ++i) p[i] = 0;                         // HRESULT 0 (S_OK) for every string
+    ov[6] = 0;                                                         // dwExtendedError
+    ov[1] = size;                                                      // InternalHigh = bytes returned
+    ov[0] = 0;                                                         // InternalLow = success (written last)
+    if (nth <= 20) FH2_Log("v1.0.95 CLUBFIX: #%d empty XStringVerify answer (low=%08X high=%08X) replaced by 'all %u string(s) OK' (%u bytes at %08X)", nth, low, high, n, size, pResp);
+    return r;
 }
 
 DWORD FH2_ProbeRecord(DWORD idx, DWORD caller, DWORD sp)
@@ -5810,10 +6005,11 @@ DWORD FH2_ProbeRecord(DWORD idx, DWORD caller, DWORD sp)
                     for (int j = 0; j < 24; ++j) q.dump[j] = ((volatile DWORD*)a[3])[j];
 
                     // v0.9.19: tracked session call -> sequence number, pointer arguments (words 2..11 of the request) and a result slot.
-                    if (ord == 503 && a[0] == 0xFB && FH2_XgiTracked(a[1]))
+                    if (ord == 503 && ((a[0] == 0xFB && FH2_XgiTracked(a[1])) || FH2_XgiTrackedLive(a[0], a[1])))
                     {
                         q.xseq = (DWORD)InterlockedIncrement(&g_FH2XgiSeq);
                         if (a[1] == 0x000B0015) g_FH2LastEndTick = now ? now : 1;
+                        if (a[1] == 0x000B0012) g_FH2LastDelTick = now ? now : 1;
                         // v1.0.10: walk the game's stack (back chain at 0(r1), saved LR at -8(prev r1)).
                         if (FH2_ProbeReadable(sp, 4))
                         {
@@ -5828,6 +6024,13 @@ DWORD FH2_ProbeRecord(DWORD idx, DWORD caller, DWORD sp)
                                 q.chain[q.nchain++] = ra;
                                 s = prev;
                             }
+                        }
+                        // v1.0.93: for the XLiveBase calls the answer is written into the request buffer itself (a[3], on the stack): watch it too.
+                        if (FH2_XgiTrackedLive(a[0], a[1]) && FH2_XgiPtrOk(a[3]))
+                        {
+                            q.xptr[q.nptr] = a[3];
+                            FH2_SafeCopy(q.xpre[q.nptr], a[3], 64);
+                            ++q.nptr;
                         }
                         for (int k = 2; k < 12 && q.nptr < 4; ++k)
                         {
@@ -5846,7 +6049,8 @@ DWORD FH2_ProbeRecord(DWORD idx, DWORD caller, DWORD sp)
                                 FH2_XGI_PEND& pe = g_FH2XgiPend[s];
                                 if (pe.used) continue;
                                 pe.seq = q.xseq; pe.tick = now; pe.msg = a[1]; pe.ovl = a[2];
-                                pe.snaps = 0; pe.haveSnap = 0; pe.forced = 0; pe.keep = 0; pe.fEvt = 0; pe.fCr = 0; pe.fCtx = 0; pe.nptr = q.nptr;
+                                pe.snaps = 0; pe.haveSnap = 0; pe.forced = 0; pe.keep = 0; pe.qLog = 0; pe.stallTick = 0; pe.stallN = 0; pe.fEvt = 0; pe.fCr = 0; pe.fCtx = 0; pe.nptr = q.nptr; pe.objp = 0; pe.objN = 0; pe.onp = 0;
+                                if (a[0] == 0xFC && a[1] == 0x0005000C) FH2_V94_Capture(pe, q.dump[0]);
                                 for (DWORD m = 0; m < q.nptr; ++m) { pe.ptr[m] = q.xptr[m]; memcpy(pe.pre[m], q.xpre[m], 64); }
                                 pe.used = 1;
                                 break;
@@ -5884,6 +6088,15 @@ DWORD FH2_ProbeRecord(DWORD idx, DWORD caller, DWORD sp)
                     }
                 }
             }
+        }
+    }
+    if (g_FH2ClubFix && idx < FH2_PROBE_COUNT && g_FH2ProbeApis[idx].ordinal == 503 && g_FH2ProbeApis[idx].forward)
+    {
+        volatile DWORD* ra = (volatile DWORD*)(sp + 0x24);
+        if (ra[0] == 0xFC && ra[1] == 0x0005000C)
+        {
+            g_FH2StrVerFwd = g_FH2ProbeApis[idx].forward;
+            return (DWORD)&FH2_StringVerifyHook;
         }
     }
     return g_FH2ProbeApis[idx].forward;
@@ -6062,6 +6275,114 @@ VOID FH2_SnapObj(const char* tag, DWORD addr, DWORD nWords)
 // routine, completion context, dwExtendedError) and log again whenever they change (at most 4 lines); at each snapshot re-read the
 // heap/static pointer arguments and log the ones whose first 64 bytes changed since the call started (= what the call wrote).
 // The slot is freed after 8 s.
+// -----------------------------------------------------------------------------
+// v1.0.81 DIAGNOSTICS (read-only, log only).  About 1 lobby in 7 stalls for ~20 s: a session call that normally completes in
+// ~0.3 s (B001C, B0010) stays pending until the system gives up.  Lines written:
+//   XGIQ    when a tracked session call starts: the other session calls still pending at that moment, and how long ago the last
+//           session delete (B0012) / end (B0015) started (re-entering a lobby shortly after leaving one is where the stalls cluster)
+//   STALL   once a second (max 30) while a session call is still pending after 2 s: age, the other pending calls, the overlapped words
+//   NETSNAP the first stall line of each call and every 5th after: XNet address flags (online / DHCP / gateway...), ethernet link, sign-in state
+// The late completion itself is written by the normal RESULT line (pending calls are now followed for up to 45 s, not 8 s).
+// -----------------------------------------------------------------------------
+typedef DWORD (NTAPI* pFH2_V81_XNetGetTitleXnAddr)(DWORD xnc, BYTE* xna);
+typedef DWORD (NTAPI* pFH2_V81_XNetGetEthLink)(DWORD xnc);
+
+static VOID FH2_V81_PendList(int self, DWORD now, CHAR* line, int cap, int* nOut)
+{
+    int pos = 0, n = 0;
+    line[0] = 0;
+    for (int t = 0; t < FH2_XGI_PEND_N; ++t)
+    {
+        if (t == self) continue;
+        FH2_XGI_PEND& o = g_FH2XgiPend[t];
+        if (!o.used) continue;
+        DWORD w[7]; DWORD low = 0xFFFFFFFF;
+        if (!(o.ovl & 3) && FH2_SafeCopy(w, o.ovl, 28)) low = w[0];
+        if (low != 0x000003E5 && low != 0xFFFFFFFF) continue;   // finished calls are not interesting
+        int c = sprintf_s(line + pos, cap - pos, " [seq=%u %04X age=%ums low=%X%s]", o.seq, o.msg & 0xFFFF, now - o.tick, low, o.forced ? " plugin-completed" : "");
+        if (c > 0) pos += c;
+        ++n;
+        if (pos > cap - 60) break;
+    }
+    *nOut = n;
+}
+
+static BOOL FH2_V81_Watched(DWORD msg)
+{
+    return msg == 0x000B0010 || msg == 0x000B0012 || msg == 0x000B0018 || msg == 0x000B001C;
+}
+
+static VOID FH2_V81_NetSnap(DWORD seq)
+{
+    static pFH2_V81_XNetGetTitleXnAddr fa = NULL;
+    static pFH2_V81_XNetGetEthLink fl = NULL;
+    static int resolved = 0;
+    if (!resolved)
+    {
+        fa = (pFH2_V81_XNetGetTitleXnAddr)ResolveFunction("xam.xex", 73);
+        fl = (pFH2_V81_XNetGetEthLink)ResolveFunction("xam.xex", 75);
+        resolved = 1;
+    }
+    BYTE xna[40];
+    memset(xna, 0, sizeof(xna));
+    DWORD flags = 0xFFFFFFFF, link = 0xFFFFFFFF;
+    __try
+    {
+        if (fa) flags = fa(1, xna);
+        if (fl) link = fl(1);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) { flags = 0xEEEEEEEE; link = 0xEEEEEEEE; }
+    DWORD s0 = g_FH2_XamUserGetSigninState ? g_FH2_XamUserGetSigninState(0) : 0xFF;
+    FH2_Log("v1.0.81 NETSNAP: seq=%u xnaFlags=0x%X ina=%u.%u.%u.%u inaOnline=%u.%u.%u.%u ethLink=0x%X signin0=%u", seq, flags,
+        xna[0], xna[1], xna[2], xna[3], xna[4], xna[5], xna[6], xna[7], link, s0);
+}
+
+static VOID FH2_V81_QueueLine(int self, DWORD now)
+{
+    FH2_XGI_PEND& me = g_FH2XgiPend[self];
+    CHAR line[360]; int n = 0;
+    FH2_V81_PendList(self, now, line, sizeof(line), &n);
+    FH2_Log("v1.0.81 XGIQ: seq=%u msg=%08X start; sinceLastDelete=%ums sinceLastEnd=%ums pendingOthers=%d%s", me.seq, me.msg,
+        g_FH2LastDelTick ? (DWORD)(me.tick - g_FH2LastDelTick) : 0xFFFFFFFFu, g_FH2LastEndTick ? (DWORD)(me.tick - g_FH2LastEndTick) : 0xFFFFFFFFu, n, line);
+}
+
+static VOID FH2_V81_StallLine(int self, DWORD now)
+{
+    FH2_XGI_PEND& me = g_FH2XgiPend[self];
+    DWORD o[7];
+    if (me.ovl & 3) return;
+    if (!FH2_SafeCopy(o, me.ovl, 28) || o[0] != 0x000003E5) return;   // not pending (any more)
+    CHAR line[360]; int n = 0;
+    FH2_V81_PendList(self, now, line, sizeof(line), &n);
+    me.stallTick = now;
+    ++me.stallN;
+    FH2_Log("v1.0.81 STALL: seq=%u msg=%08X pending age=%ums (line %u) ovl: %08X %08X %08X %08X %08X %08X %08X pendingOthers=%d%s", me.seq, me.msg, now - me.tick, me.stallN,
+        o[0], o[1], o[2], o[3], o[4], o[5], o[6], n, line);
+    if (me.stallN == 1 || (me.stallN % 5) == 0) FH2_V81_NetSnap(me.seq);
+}
+
+// v1.0.94: log the request object of an XStringVerify call: BEFORE = as the game built it (copied when the call started), AFTER = now.
+static VOID FH2_V94_ObjLog(const FH2_XGI_PEND& p, const BYTE* obj, const BYTE (*ptrs)[64], const char* tag, DWORD age)
+{
+    FH2_Log("v1.0.94 CLUB OBJ %s: seq=%u age=%ums obj=%08X (0x440 bytes, all-zero 32-byte rows left out)", tag, p.seq, age, p.objp);
+    for (DWORD row = 0; row < 0x440; row += 32)
+    {
+        BOOL any = FALSE;
+        for (DWORD i = 0; i < 32 && row + i < 0x440; ++i) if (obj[row + i]) any = TRUE;
+        if (!any) continue;
+        CHAR hx[65];
+        DWORD n = (0x440 - row) < 32 ? (0x440 - row) : 32;
+        FH2_Hex(hx, obj + row, (int)n);
+        FH2_Log("v1.0.94 CLUB OBJ %s +%03X: %s", tag, row, hx);
+    }
+    for (DWORD m = 0; m < p.onp; ++m)
+    {
+        CHAR hx[129];
+        FH2_Hex(hx, ptrs[m], 64);
+        FH2_Log("v1.0.94 CLUB OBJ %s ptr%u=%08X: %s", tag, m, p.optr[m], hx);
+    }
+}
+
 VOID FH2_XgiPoll()
 {
     // v0.9.27: the B001F / B0015 / B0021 completions below must also run with logging OFF (FH2_Log is a no-op then), so a
@@ -6097,6 +6418,9 @@ VOID FH2_XgiPoll()
         FH2_XGI_PEND& p = g_FH2XgiPend[s];
         if (!p.used) continue;
         DWORD age = now - p.tick;
+        // v1.0.81 diagnostics
+        if (!p.qLog) { p.qLog = 1; FH2_V81_QueueLine(s, now); if (p.objp) FH2_V94_ObjLog(p, p.obj0, p.opre, "BEFORE", age); }
+        if (age >= 2000 && p.stallN < 30 && (now - p.stallTick) >= 1000 && FH2_V81_Watched(p.msg)) FH2_V81_StallLine(s, now);
         // v0.9.21-23: the B001F (session modify), the B0015 (session end) and the B0021 (XUserReadStats, result buffer stays all zero = no stats) never complete on their own, which keeps the game's XSession operation queue busy and
         // (suspected) stops the joiner from processing the host's Welcome.  After 300 ms report it as finished OK, once.
         if (age >= 300 && !p.forced && (p.msg == 0x000B001F || p.msg == 0x000B0015 || (p.msg == 0x000B0021 && ((g_FH2LastEndTick && (p.tick - g_FH2LastEndTick) < 8000) || (!g_FH2NoFrStats && g_FH2FreeRoamTick && (p.tick - g_FH2FreeRoamTick) < 120000)))))
@@ -6154,7 +6478,9 @@ VOID FH2_XgiPoll()
                 }
             }
         }
-        if (age >= 120 && p.snaps < 4)
+        // v1.0.93: XLiveBase calls (app 0xFC, msg 0x0005xxxx) are snapshotted from 30 ms on (the game may reuse the stack buffer soon after).
+        BOOL liveCall = ((p.msg & 0xFFFF0000) == 0x00050000);
+        if (age >= (liveCall ? 30u : 120u) && p.snaps < ((age >= 2000 || liveCall) ? 8u : 4u))
         {
             DWORD o[7];
             if (FH2_SafeCopy(o, p.ovl, 28) && (!p.haveSnap || memcmp(o, p.snap, 28) != 0))
@@ -6164,6 +6490,19 @@ VOID FH2_XgiPoll()
                 ++p.snaps;
                 FH2_Log("v0.9.16 XGI: seq=%u RESULT msg=%08X age=%ums low=%08X high=%08X ctx=%08X evt=%08X cr=%08X crctx=%08X ext=%08X",
                     p.seq, p.msg, age, o[0], o[1], o[2], o[3], o[4], o[5], o[6]);
+                if (p.objp && p.objN < 3)
+                {
+                    static BYTE s_ob[0x440];
+                    static BYTE s_op[8][64];
+                    ++p.objN;
+                    if (FH2_SafeCopy(s_ob, p.objp, 0x440))
+                    {
+                        memset(s_op, 0, sizeof(s_op));
+                        for (DWORD m = 0; m < p.onp; ++m) FH2_SafeCopy(s_op[m], p.optr[m], 64);
+                        FH2_V94_ObjLog(p, s_ob, s_op, "AFTER", age);
+                    }
+                    else FH2_Log("v1.0.94 CLUB OBJ AFTER: seq=%u age=%ums obj=%08X no longer readable", p.seq, age, p.objp);
+                }
                 if (p.snaps == 1 && (p.msg == 0x000B0014 || p.msg == 0x000B0015))
                 {
                     // v0.9.26: free memory at every event start / end (the host console leaves the game while loading event 4).
@@ -6173,7 +6512,7 @@ VOID FH2_XgiPoll()
                 }
                 for (DWORD m = 0; m < p.nptr; ++m)
                 {
-                    if (p.ptr[m] >= 0x70000000 && p.ptr[m] < 0x80000000) continue;   // stack buffers are reused at once
+                    if (!liveCall && p.ptr[m] >= 0x70000000 && p.ptr[m] < 0x80000000) continue;   // stack buffers are reused at once (v1.0.93: not for the XLiveBase calls)
                     BYTE cur[64];
                     if (!FH2_SafeCopy(cur, p.ptr[m], 64)) continue;
                     if (memcmp(cur, p.pre[m], 64) == 0) continue;
@@ -6184,7 +6523,13 @@ VOID FH2_XgiPoll()
                 }
             }
         }
-        if (age >= ((p.msg == 0x000B0010) ? 45000u : 8000u)) p.used = 0;
+        if (age >= ((p.msg == 0x000B0010) ? 45000u : 8000u))
+        {
+            // v1.0.81: a call that is still pending is followed for up to 45 s so its late completion is logged
+            DWORD ov[7];
+            BOOL pend = (age < 45000 && FH2_V81_Watched(p.msg) && !p.forced && !(p.ovl & 3) && FH2_SafeCopy(ov, p.ovl, 28) && ov[0] == 0x000003E5);
+            if (!pend) p.used = 0;
+        }
     }
 }
 
@@ -6589,6 +6934,7 @@ BOOL SetupFH2XamProbeHooks()
     FH2_ReadSynthConfig();
     FH2_InstallStateTrace(g_FH2TraceEnabled);
     FH2_InstallCrashLog();
+    FH2_InstallVoteInfo();   // v1.0.49 (only with VoteInfo = true)
     FH2_Log("v0.8.5 SYNTH: title-server entry %u.%u.%u.%u, real create=0x%08X real enumerate=0x%08X",
         (g_FH2SynthIp >> 24) & 255, (g_FH2SynthIp >> 16) & 255, (g_FH2SynthIp >> 8) & 255, g_FH2SynthIp & 255,
         (DWORD)g_FH2RealCreateEnum, (DWORD)g_FH2RealEnumerate);

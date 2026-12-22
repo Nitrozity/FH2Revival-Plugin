@@ -1,4 +1,4 @@
-# FH2Revival v1.0.48
+# FH2Revival v1.0.50
 
 FH2Revival is a community project that restores Online Road Trip functionality to Forza Horizon 2 on Xbox 360.
 
@@ -8,7 +8,7 @@ The project consists of an Xbox 360 DashLaunch plugin and a custom replacement f
 
 ## Current Status
 
-FH2Revival v1.0.48 currently supports:
+FH2Revival v1.0.50 currently supports:
 
 - Online Road Trip
 - Native playlist matchmaking
@@ -20,6 +20,7 @@ FH2Revival v1.0.48 currently supports:
 - Free Roam
 - Clubs
 - Speed trap leaderboards
+- Drivatars (AI Drivers) in Online Road Trip 
 - Photos, Gifts, Liveries, Vinyl sharing
 - Rivals - Partially working but further testing is needed
 - Players on unmodded consoles can join a lobby hosted by someone running the plugin
@@ -45,7 +46,6 @@ FH2Revival v1.0.48 currently supports:
 ## Known Limitations
 
 - Players on unmodded consoles see a "Server not available" message about XP after each Online Road Trip event. XP and levelling still work locally.
-- Clubs doesn't work when using the xbGuard stealth server. We'll look into resolving this in a future update.
 
 ## Credits
 

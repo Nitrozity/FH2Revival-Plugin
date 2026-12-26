@@ -22,10 +22,10 @@ FH2Revival v1.0.50 currently supports:
 - Free Roam
 - Clubs
 - Speed trap leaderboards
-- Drivatars (AI Drivers) in Online Road Trip 
 - Photos, Gifts, Liveries, Vinyl sharing
-- Rivals - Partially working but further testing is needed
+- Rivals
 - Players on unmodded consoles can join a lobby hosted by someone running the plugin
+- Drivatars (AI Drivers) in Online Road Trip - Works perfectly in solo, may experience lag in multiplayer which is still being investigated.
 
 ## Requirements
 
